@@ -257,12 +257,13 @@ function round(ctx, color, oval) {
 }
 
 function heart(ctx, color) {
-  shape(ctx, 'M0 -27 C-15 -54 -43 -46 -47 -22 C-52 -1 -32 19 -15 35 Q-3 47 0 48 Q8 44 18 34 C38 16 51 -1 46 -22 C41 -45 15 -52 0 -27Z',
+  const outline = shape(ctx, 'M0 -27 C-15 -54 -43 -46 -47 -22 C-52 -1 -32 19 -15 35 Q-3 47 0 48 Q8 44 18 34 C38 16 51 -1 46 -22 C41 -45 15 -52 0 -27Z',
     enamel(ctx, color), mix(color, dark, .33), 1.25);
   glaze(ctx, -25, -23, 14, 18, .79, .69);
   ellipse(ctx, -26, -28, 6.8, 2.8, 'rgba(255,255,255,.71)', -.49);
   shape(ctx, 'M9 35 Q36 12 40 -1', null, 'rgba(255,211,226,.47)', 2.8);
   glaze(ctx, 21, -24, 10, 8, .46, -.48);
+  return outline;
 }
 
 function cube(ctx, color) {
@@ -798,7 +799,306 @@ export function drawPin(ctx, color, radius, height) {
   ellipse(ctx, 0, height - .5, 1.04, .5, finish);
 }
 
+function glassClover(ctx, color) {
+  const rim = mix(color, dark, .48);
+  const lobe = 'M0 3 C-18 -6 -40 -26 -26 -42 Q-14 -54 0 -40 Q14 -54 26 -42 C40 -26 18 -6 0 3Z';
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate((i + .5) * Math.PI / 2);
+    shape(ctx, lobe, radial(ctx, -9, -30, 1, 0, -24, 31, [
+      [0, mix(color, white, .69)], [.52, color], [.84, rim], [1, mix(color, white, .38)],
+    ]), rim, 1.5);
+    shape(ctx, 'M0 -4 Q-7 -19 0 -35 Q6 -21 0 -4Z', '#ffffff59');
+    glaze(ctx, -17, -39, 10, 4, .93, -.6);
+    ctx.restore();
+  }
+  shape(ctx, 'M-40 0 H40', null, '#1c1b3033', 6);
+  shape(ctx, 'M-37 -2 H37', null, '#fff9', 2);
+  ellipse(ctx, 0, 0, 5, 5, enamel(ctx, color));
+  glaze(ctx, -25, -24, 15, 7, .83, -.65);
+}
+
+function jewelFlower(ctx, color) {
+  const petal = 'M-8 -6 C-16 -16 -27 -38 -16 -43 Q-10 -48 -6 -42 Q0 -52 6 -42 Q12 -49 18 -40 C24 -29 12 -15 8 -6Z';
+  const gold = metal(ctx, '#D5A034');
+  for (let i = 0; i < 5; i++) {
+    ctx.save();
+    ctx.rotate(i * Math.PI * 2 / 5);
+    shape(ctx, petal, linear(ctx, -19, -31, 14, -18, [
+      [0, white], [.33, color], [.58, mix(color, white, .66)], [1, mix(color, '#926467', .3)],
+    ]), mix(color, '#805739', .48), 1.8);
+    shape(ctx, 'M-13 -40 Q-20 -36 -10 -23', null, '#fffd', 3);
+    glaze(ctx, 9, -31, 7, 11, .91, .52);
+    ctx.restore();
+  }
+  ellipse(ctx, 0, 0, 17, 17, gold);
+  ellipse(ctx, 0, 0, 13.5, 13.5, '#145134');
+  const facets = ['#80CB43', '#38A463', '#145A33', '#07734A', '#AFEF52', '#318F35', '#1E6D39', '#C9F583'];
+  for (const [i, tint] of facets.entries()) {
+    ctx.save();
+    ctx.rotate(i * Math.PI / 4);
+    shape(ctx, 'M-5.3 -12.5 H5.3 L0 0Z', tint);
+    if (i % 2) ellipse(ctx, 0, -15, 3.7, 4.2, gold);
+    ctx.restore();
+  }
+  glaze(ctx, -4, -6, 7, 3, .96, -.46);
+}
+
+function leafRelief(ctx, color, outline, veins, hole) {
+  const rim = mix(color, dark, .45);
+  ctx.save();
+  const path = shape(ctx, outline, radial(ctx, -10, -13, 1, 0, 0, 52, [
+    [0, mix(color, white, .52)], [.62, color], [1, mix(color, dark, .25)],
+  ]), rim, 1.8);
+  ctx.clip(path);
+  shape(ctx, outline, null, '#fff5', 6);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    shape(ctx, veins, null, '#42273b55', 3);
+    ctx.translate(1, -1.6);
+    shape(ctx, veins, null, '#fff9', 1.6);
+    ctx.restore();
+  }
+  glaze(ctx, -22, -12, 16, 7, .77, -.5);
+  glaze(ctx, 22, 18, 8, 14, .55, .51);
+  ctx.restore();
+  eyelet(ctx, hole, color);
+}
+
+function mapleLeaf(ctx, color) {
+  const outline = 'M-3 -42 H3 L4 -23 L25 -28 L21 -20 L34 -22 L25 -8 L47 -8 L42 0 L48 5 L38 10 L40 18 L16 11 L21 32 L12 29 L10 39 L6 36 L0 48 L-6 36 L-10 39 L-12 29 L-21 32 L-16 11 L-40 18 L-38 10 L-48 5 L-42 0 L-47 -8 L-25 -8 L-34 -22 L-21 -20 L-25 -28 L-4 -23Z';
+  const veins = 'M0 -30 V43 M0 -20 L28 -19 M0 -13 L43 5 M18 -5 L30 11 M0 3 L16 27 M0 17 L8 33';
+  leafRelief(ctx, color, outline, veins, -39);
+}
+
+function acrylicLeaf(ctx, color) {
+  const outline = 'M0 -46 Q9 -46 16 -40 Q27 -41 33 -31 Q47 -26 45 -14 Q51 -4 44 4 Q44 14 36 18 Q34 29 22 32 Q8 35 0 47 Q-8 35 -22 32 Q-34 29 -36 18 Q-44 14 -44 4 Q-51 -4 -45 -14 Q-47 -26 -33 -31 Q-27 -41 -16 -40 Q-9 -46 0 -46Z';
+  const veins = 'M0 -26 V44 M0 -26 Q19 -29 33 -30 M0 -26 Q21 -19 45 -10 M0 -25 Q16 -6 38 15 M0 -23 Q9 11 23 29 M21 -4 L37 -2 M10 7 L27 15';
+  leafRelief(ctx, color, outline, veins, -35);
+}
+
+function cupFlower(ctx, color) {
+  const petal = 'M-5 1 C-29 -8 -36 -26 -25 -39 Q-12 -52 0 -41 Q12 -52 25 -39 C36 -26 29 -8 5 1Z';
+  const rim = mix(color, dark, .65);
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate(i * Math.PI / 2);
+    shape(ctx, petal, radial(ctx, 0, -2, 3, 0, -8, 40, [
+      [0, rim], [.32, color], [.77, mix(color, white, .55)], [1, color],
+    ]), rim, 2.7);
+    shape(ctx, 'M-16 -24 L-3 -6 L0 -29 L3 -6 L16 -24 L4 -2 H-4Z', '#1732215e');
+    shape(ctx, 'M-25 -31 Q-20 -46 -6 -40', null, '#fff9', 2.5);
+    ctx.restore();
+  }
+  eyelet(ctx, 0, color);
+}
+
+function miniLeaf(ctx, color) {
+  const outline = 'M0 -36 C-31 -35 -49 -13 -43 6 Q-39 30 0 47 Q39 30 43 6 C49 -13 31 -35 0 -36Z';
+  const veins = 'M0 -32 V42 M0 -13 L21 -24 M0 1 L35 -16 M0 15 L39 -2 M0 29 L33 11 M0 39 L21 26';
+  leafRelief(ctx, color, outline, veins, -39);
+}
+
+function marbledHeart(ctx, color) {
+  ctx.save();
+  ctx.clip(heart(ctx, color));
+  shape(ctx, 'M-48 -37 C-3 -11 -37 5 10 25 Q25 34 14 44 L-9 49 C11 14 -66 13 -48 -37Z', '#fff6');
+  shape(ctx, 'M-34 -45 C18 -10 -39 1 31 28 M-27 -49 C21 -14 -24 -2 39 19', null, '#ffede574', 3.5);
+  shape(ctx, 'M17 -50 C-17 -14 55 -5 24 31 Q50 3 37 -11 Q18 -35 47 -48Z', '#661a522e');
+  glaze(ctx, -26, -26, 14, 7, .9, -.65);
+  ctx.restore();
+}
+
+// As duas frutas têm alça verde de vidro e polpa translúcida.
+function fruitStem(ctx) {
+  shape(ctx, 'M-2 -34 Q-9 -49 -29 -42 Q-25 -24 -2 -29Z', enamel(ctx, '#7CB832'), '#416611', 1.6);
+  shape(ctx, 'M-25 -40 L-2 -30', null, '#eaff98', 1.7);
+  eyelet(ctx, -39, '#76A32D');
+}
+
+function cherries(ctx, color) {
+  shape(ctx, 'M-24 -5 L0 -33 L22 -10', null, '#335A19', 8);
+  shape(ctx, 'M-24 -6 L0 -34 L22 -11', null, '#94D342', 3);
+  fruitStem(ctx);
+  for (const side of [1, -1]) {
+    ctx.save();
+    ctx.translate(20 * side, 15 - side * 4);
+    ctx.scale(.58, .68);
+    ellipse(ctx, 0, 0, 47, 46, enamel(ctx, color));
+    ellipse(ctx, 0, 0, 44, 43, radial(ctx, 12, 16, 0, 0, 0, 47, [
+      [0, mix(color, white, .42)], [.5, color], [.87, mix(color, dark, .5)], [1, color],
+    ]));
+    shape(ctx, 'M-35 -4 Q-32 -32 -10 -32 Q-23 -26 -35 -4Z', '#fffd');
+    glaze(ctx, 14, 27, 17, 6, .76, -.45);
+    ctx.restore();
+  }
+}
+
+function redApple(ctx, color) {
+  fruitStem(ctx);
+  const outline = 'M0 -23 C-35 -40 -55 -16 -43 17 Q-30 56 0 42 Q28 56 43 17 C56 -16 34 -40 0 -23Z';
+  shape(ctx, outline, radial(ctx, 2, 20, 1, 0, 7, 48, [
+    [0, mix(color, white, .31)], [.48, color], [.85, mix(color, dark, .48)], [1, color],
+  ]), mix(color, dark, .47), 1.8);
+  shape(ctx, 'M-13 -17 Q1 -12 13 -18 M0 -31 V-16', null, '#586926', 4);
+  shape(ctx, 'M-38 2 Q-35 -25 -14 -21 Q-27 -18 -38 2Z M16 36 Q32 32 36 9 Q36 34 16 36Z', '#fffd');
+  glaze(ctx, 21, -15, 11, 7, .82, .28);
+  glaze(ctx, -24, -15, 16, 7, .65, -.55);
+}
+
+function mushroom(ctx, color) {
+  shape(ctx, 'M-11 5 Q-7 24 -17 37 Q-18 48 0 47 Q18 48 17 37 Q6 24 11 5Z',
+    glass(ctx, '#F5E3D9'), '#ad9191', 1.7);
+  ellipse(ctx, 0, 6, 44, 12, glass(ctx, color));
+  shape(ctx, 'M-45 7 C-48 -22 -25 -46 0 -46 C25 -46 48 -22 45 7 Q0 22 -45 7Z',
+    linear(ctx, -7, -45, 3, 16, [[0, mix(color, white, .61)], [.34, color],
+      [.59, mix(color, '#ffb23a', .62)], [.75, color], [.9, mix(color, dark, .44)], [1, '#ffe0fc']]),
+    mix(color, dark, .43), 1.6);
+  shape(ctx, 'M-36 -10 Q-34 -32 -12 -37 L-10 -27 Q-28 -24 -36 -10Z M-35 3 Q-13 14 29 6 Q-4 17 -35 3Z', '#fffc');
+  glaze(ctx, 22, -23, 12, 8, .91, .6);
+  glaze(ctx, -6, 33, 4, 10, .9, .18);
+}
+
+function clearButterfly(ctx, color) {
+  const edge = mix(color, dark, .47);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    const wings = 'M3 -4 Q14 -29 43 -45 Q51 -46 42 -27 Q47 -20 37 -13 Q44 -6 30 2 Q40 17 29 26 L37 41 Q33 53 23 34 Q13 38 10 26 Q2 29 3 -4Z';
+    shape(ctx, wings, glass(ctx, color), edge, 1.9);
+    shape(ctx, 'M5 1 Q16 -22 39 -37 L27 -9 L10 0 L32 -8 L19 4 L9 4 L26 11 L24 24 L11 15Z',
+      '#fffa', mix(color, dark, .18), 1.4);
+    shape(ctx, 'M6 0 L35 -31 L21 -10 Z M9 5 L23 16 L24 24Z', color);
+    glaze(ctx, 33, -23, 5, 15, .92, .58);
+    ctx.restore();
+  }
+  ellipse(ctx, 0, 0, 5, 20, enamel(ctx, color));
+  shape(ctx, 'M-1 -16 V13', null, '#fffc', 1.7);
+}
+
+// O kit marinho compartilha o brilho da resina perolada e os sulcos em relevo.
+function nacre(ctx, color, outline) {
+  return shape(ctx, outline, linear(ctx, -31, -36, 27, 43, [
+    [0, mix(color, dark, .3)], [.17, color], [.29, mix(color, white, .8)],
+    [.47, color], [.6, mix(color, '#a895be', .42)], [.76, mix(color, '#ffdb89', .65)],
+    [.83, mix(color, white, .74)], [1, mix(color, dark, .42)],
+  ]), mix(color, dark, .48), 1.7);
+}
+
+function seaRidge(ctx, path) {
+  shape(ctx, path, null, '#60393861', 3.2);
+  ctx.save();
+  ctx.translate(-1.3, -1.1);
+  shape(ctx, path, null, '#ffffedda', 2.1);
+  ctx.restore();
+}
+
+function shell(ctx, color) {
+  const fan = new Path2D('M-17 45 L-17 34 L-44 11 Q-50 6 -44 -5');
+  const ribs = new Path2D();
+  for (let i = -4; i <= 4; i++) {
+    const a = i * .24;
+    const x = 50 * Math.sin(a + .12), y = 31 - 76 * Math.cos(a + .12);
+    fan.quadraticCurveTo(58 * Math.sin(a), 31 - 82 * Math.cos(a), x, y);
+    if (i < 4) {
+      ribs.moveTo(x, y);
+      ribs.lineTo(x * .16, 34);
+    }
+  }
+  fan.quadraticCurveTo(50, 6, 44, 11);
+  fan.lineTo(17, 34);
+  fan.lineTo(17, 45);
+  fan.closePath();
+  nacre(ctx, color, fan);
+  seaRidge(ctx, ribs);
+  seaRidge(ctx, 'M-18 35 Q0 39 18 35');
+  glaze(ctx, -24, -17, 18, 7, .8, -.55);
+  eyelet(ctx, -32, color);
+}
+
+function starfish(ctx, color) {
+  ctx.translate(0, 3);
+  const star = new Path2D();
+  // Cada braço se une ao próximo em uma curva suave.
+  const turn = Math.PI * 2 / 5;
+  star.moveTo(0, -50);
+  for (let i = 0; i < 5; i++) {
+    const point = (x, y) => [x * Math.cos(i * turn) - y * Math.sin(i * turn),
+      x * Math.sin(i * turn) + y * Math.cos(i * turn)];
+    star.bezierCurveTo(...point(9, -50), ...point(6, -24), ...point(12, -17));
+    star.bezierCurveTo(...point(19, -11), ...point(45, -23), ...point(47.55, -15.45));
+  }
+  star.closePath();
+  nacre(ctx, color, star);
+  for (let i = 0; i < 5; i++) {
+    seaRidge(ctx, 'M0 -6 Q2 -25 0 -41');
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 5; j++) ellipse(ctx, side * (8 - j), -12 - j * 5.5, 1.4, 1.5, '#fffbe8');
+    }
+    ctx.rotate(turn);
+  }
+  ellipse(ctx, 0, 0, 8, 8, enamel(ctx, color));
+  glaze(ctx, -3, -3, 5, 5, .8);
+  ctx.scale(.76, .76);
+  eyelet(ctx, -43, color);
+}
+
+function seahorse(ctx, color) {
+  nacre(ctx, color, 'M19 -18 Q48 -22 45 -13 L40 -10 Q49 -6 44 -1 Q44 7 24 8Z');
+  seaRidge(ctx, 'M22 -11 L41 -15 M25 -6 L40 -5 M26 -2 L41 2');
+  const body = nacre(ctx, color, 'M-45 -28 L-27 -34 Q-26 -43 -8 -43 L0 -48 L6 -43 L16 -45 L17 -39 Q33 -35 27 -21 C22 -12 40 2 32 21 C24 44 -20 55 -39 39 C-54 26 -24 14 -13 24 Q-9 29 -20 27 C-42 23 -31 44 -7 38 C33 28 5 12 -14 6 Q-42 -4 -13 -19 Q1 -22 0 -26 Q-9 -29 -17 -28 L-42 -22 Q-50 -23 -45 -28Z');
+  ctx.save();
+  ctx.clip(body);
+  for (let y = -18; y <= 19; y += 5.5) seaRidge(ctx, 'M-34 ' + (y - 4) + ' q24 10 74 3');
+  seaRidge(ctx, 'M18 -24 C9 -5 46 22 0 40 Q-28 50 -40 34');
+  glaze(ctx, -13, -7, 7, 12, .85);
+  ctx.restore();
+  ctx.scale(1.3, .63);
+  eyelet(ctx, -54, color);
+}
+
+function mermaidTail(ctx, color) {
+  nacre(ctx, color, 'M-7 -41 C-11 -13 -52 -5 -45 45 Q-29 33 -15 30 Q-5 27 0 11 Q5 27 15 30 Q29 33 45 45 C52 -5 11 -13 7 -41Z');
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    seaRidge(ctx, 'M4 -29 C8 -4 38 -3 39 35 M2 -25 C4 -2 27 7 26 29 M0 -20 Q0 10 14 24');
+    glaze(ctx, 22, 5, 17, 6, .7, .9);
+    ctx.restore();
+  }
+  eyelet(ctx, -40, color);
+}
+
+function seaTurtle(ctx, color) {
+  nacre(ctx, color, 'M-8 -21 Q-24 -46 0 -47 Q24 -46 8 -21Z M-8 33 L0 47 L8 33Z');
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    nacre(ctx, color, 'M16 -19 Q42 -21 47 3 Q45 10 18 -2Z M14 21 Q43 22 37 38 Q25 39 12 31Z');
+    ctx.restore();
+  }
+  nacre(ctx, color, 'M0 -26 C39 -26 41 31 0 40 C-41 31 -39 -26 0 -26Z');
+  seaRidge(ctx, 'M0 -11 L15 -4 V13 L0 21 L-15 13 V-4Z M0 -11 V-24 M0 21 V37 M15 -4 L23 -11 M-15 -4 L-23 -11 M15 13 L23 19 M-15 13 L-23 19');
+  glaze(ctx, -7, -6, 13, 6, .93, -.53);
+  ctx.scale(1, .78);
+  eyelet(ctx, -48, color);
+}
+
+function conch(ctx, color) {
+  nacre(ctx, color, 'M-7 -46 Q2 -50 11 -34 Q22 -32 21 -24 Q34 -22 30 -13 Q41 -12 38 -4 C57 10 31 30 14 33 L7 46 L-5 46 L-8 34 Q-45 29 -42 1 Q-44 -8 -30 -12 Q-33 -21 -20 -22 Q-22 -30 -11 -33Z');
+  seaRidge(ctx, 'M-17 -25 Q0 -31 21 -24 M-28 -14 Q0 -23 30 -13 M-40 -1 Q0 -15 37 -4');
+  shape(ctx, 'M9 -2 Q51 -6 21 20 Q7 28 3 40 Q16 16 9 -2Z', mix(color, dark, .56), '#fff7ca', 3);
+  for (let x = -30; x <= 0; x += 10) seaRidge(ctx, 'M' + x + ' 0 q-6 15 ' + (4 - x * .5) + ' 27');
+  glaze(ctx, -19, 10, 18, 7, .9, -.45);
+  ctx.scale(1.12, .69);
+  eyelet(ctx, -46, color);
+}
+
 const painters = {
+  marbledHeart, cherries, glassClover, jewelFlower, redApple, mapleLeaf, mushroom,
+  acrylicLeaf, miniLeaf, clearButterfly, cupFlower,
+  shell, starfish, seahorse, mermaidTail, seaTurtle, conch,
   bellFlower, tinyLeaf, glassSphere, glassHeart, prismBall, linkPair, clasp,
   auroraDrop, fanLeaf, filigree, ricePearl, apple, lemon, goldFlakes, eyePins, jumpRings, extender,
   pearl, strawberry, crystal, spacer, heart, cube, drop, seed,
