@@ -1,7 +1,7 @@
 import { extenderHeight, modelFor, renderSwatch, strandSize, widthLabel } from './beads.js';
 import { shopLink } from './shop.js';
-
-const measure = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
+import { nameOf } from './catalog-en.js';
+import { formatNumber, t } from './i18n.js';
 
 function makeElement(tag, className, value) {
   const el = document.createElement(tag);
@@ -42,10 +42,10 @@ export function renderList(items, targetCm, onSelect) {
     else groups.set(key, { model, color, quantity: 1 });
 
     const chip = makeElement('button', 'sequence-chip');
-    const detail = model.name + ', ' + widthLabel(model) + ', cor ' + color;
+    const detail = nameOf(model) + ', ' + widthLabel(model) + t(', cor ', ', color ') + color;
     chip.type = 'button';
     chip.title = detail;
-    chip.setAttribute('aria-label', 'Editar ' + label + ', ' + detail);
+    chip.setAttribute('aria-label', t('Editar ', 'Edit ') + label + ', ' + detail);
     chip.append(makeElement('span', 'sequence-number', position), thumbnail('sequence-bead', model, color));
     chip.addEventListener('click', select);
     const li = document.createElement('li');
@@ -57,7 +57,7 @@ export function renderList(items, targetCm, onSelect) {
   items.forEach((item, index) => {
     const position = index + 1;
     const isExtender = item.modelId === 'extender';
-    const label = (isExtender ? 'extensor na posição ' : 'conta ') + position;
+    const label = (isExtender ? t('extensor na posição ', 'dangle at position ') : t('conta ', 'bead ')) + position;
     const column = appendPiece(chips, item, position, label, () => onSelect(index));
     if (!isExtender || !column) return;
 
@@ -65,17 +65,18 @@ export function renderList(items, targetCm, onSelect) {
     column.className = 'extender-column';
     column.style.setProperty('--metal', item.color);
     if (!item.children.length) {
-      column.append(makeElement('span', 'extender-caption', 'Vazio'));
+      column.append(makeElement('span', 'extender-caption', t('Vazio', 'Empty')));
       return;
     }
     const stack = makeElement('ol', 'extender-stack');
-    stack.setAttribute('aria-label', 'Contas do ' + label + ', de cima para baixo');
+    stack.setAttribute('aria-label', t('Contas do ' + label + ', de cima para baixo', 'Beads on the ' + label + ', top to bottom'));
     item.children.forEach((child, i) => {
-      appendPiece(stack, child, position + '.' + (i + 1), 'conta ' + (i + 1) + ' do ' + label, () => onSelect(index, i));
+      const childLabel = t('conta ' + (i + 1) + ' do ', 'bead ' + (i + 1) + ' on the ') + label;
+      appendPiece(stack, child, position + '.' + (i + 1), childLabel, () => onSelect(index, i));
     });
     const height = Math.round(extenderHeight(item) * 10) / 10;
-    const caption = makeElement('span', 'extender-caption', '≈ ' + measure.format(height) + ' mm');
-    caption.title = 'Altura aproximada a partir do fio';
+    const caption = makeElement('span', 'extender-caption', '≈ ' + formatNumber(height) + ' mm');
+    caption.title = t('Altura aproximada a partir do fio', 'Approximate length from the strand');
     column.append(stack, caption);
   });
 
@@ -86,7 +87,7 @@ export function renderList(items, targetCm, onSelect) {
     const row = document.createElement('tr');
     const modelCell = document.createElement('td');
     const modelLabel = makeElement('span', 'material-model');
-    modelLabel.append(thumbnail('material-bead', model, color), model.name);
+    modelLabel.append(thumbnail('material-bead', model, color), nameOf(model));
     modelCell.append(modelLabel);
     if (model.shopUrl) {
       hasShopLinks = true;
@@ -107,9 +108,9 @@ export function renderList(items, targetCm, onSelect) {
   }
 
   if (count === 0) {
-    chips.append(makeElement('li', 'list-empty', 'O fio está vazio.'));
+    chips.append(makeElement('li', 'list-empty', t('O fio está vazio.', 'The strand is empty.')));
     const row = document.createElement('tr');
-    const empty = makeElement('td', 'list-empty', 'Adicione uma conta ao fio para começar a lista.');
+    const empty = makeElement('td', 'list-empty', t('Adicione uma conta ao fio para começar a lista.', 'Add a bead to the strand to start your list.'));
     empty.colSpan = 4;
     row.append(empty);
     rows.append(row);
@@ -119,17 +120,22 @@ export function renderList(items, targetCm, onSelect) {
   materials.replaceChildren(rows);
   document.getElementById('list-shop-note').hidden = !hasShopLinks;
   document.getElementById('sequence-help').textContent = extenders
-    ? 'Siga o fio da esquerda para a direita. Monte cada extensor de cima para baixo. A altura indicada vai do fio até a ponta. Selecione uma peça para editá-la.'
-    : 'Siga a sequência da esquerda para a direita. Selecione uma peça para editá-la.';
-  document.getElementById('material-width').textContent = extenders ? 'Largura' : 'Largura no fio';
+    ? t('Siga o fio da esquerda para a direita. Monte cada extensor de cima para baixo. A altura indicada vai do fio até a ponta. Selecione uma peça para editá-la.',
+      'Follow the strand from left to right. Assemble each dangle from top to bottom. Its length is measured from the strand to the tip. Select a piece to edit it.')
+    : t('Siga a sequência da esquerda para a direita. Selecione uma peça para editá-la.',
+      'Follow the sequence from left to right. Select a piece to edit it.');
+  document.getElementById('material-width').textContent = extenders ? t('Largura', 'Width') : t('Largura no fio', 'Width on strand');
   const beads = count - extenders;
-  const beadCount = beads + (beads === 1 ? ' conta' : ' contas');
+  const beadCount = beads + (beads === 1 ? t(' conta', ' bead') : t(' contas', ' beads'));
   document.getElementById('list-count').textContent = extenders
-    ? beadCount + ' · ' + extenders + (extenders === 1 ? ' extensor' : ' extensores')
+    ? beadCount + ' · ' + extenders + (extenders === 1 ? t(' extensor', ' dangle') : t(' extensores', ' dangles'))
     : beadCount;
-  const total = measure.format(mm / 10) + (extenders ? ' cm ocupados no fio de ' : ' cm em contas de um fio de ') + measure.format(targetCm) + ' cm.';
+  const used = formatNumber(mm / 10) + ' cm';
+  const target = formatNumber(targetCm) + ' cm';
+  const total = t(used + (extenders ? ' ocupados no fio de ' : ' em contas de um fio de ') + target + '.',
+    used + ' of the ' + target + ' strand used.');
   document.getElementById('list-total').textContent = (estimated ? '≈ ' : '') + total
-    + (extenders ? ' A medida inclui as argolas e exclui as contas penduradas.' : '')
-    + (hasEstimates ? ' Há medidas estimadas.' : '');
+    + (extenders ? t(' A medida inclui as argolas e exclui as contas penduradas.', ' This includes the jump rings and excludes the hanging beads.') : '')
+    + (hasEstimates ? t(' Há medidas estimadas.', ' Some measurements are estimates.') : '');
   for (const { canvas, model, color } of swatches) renderSwatch(canvas, model, color);
 }

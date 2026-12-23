@@ -1,8 +1,8 @@
 import { extenderHeight, strandSize } from './beads.js';
 import { drawLine, drawNeck } from './previews.js';
+import { formatNumber, t } from './i18n.js';
 
-const formatNumber = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
-const cm = value => formatNumber.format(value) + ' cm';
+const cm = value => formatNumber(value) + ' cm';
 const modal = document.querySelector('#modal');
 const content = document.querySelector('#dialog-content');
 const modalTitle = document.querySelector('#dialog-title');
@@ -31,8 +31,10 @@ function lineHeight(items, minimum) {
   return Math.max(minimum, Math.min(1440, Math.ceil(136 + 9 * longest)));
 }
 
-const labels = { line: 'Fio de montagem', neck: 'No pescoço · Frente', back: 'No pescoço · Costas' };
-const filenames = { line: 'em-linha', neck: 'no-pescoco', back: 'de-costas' };
+function viewLabel(view) {
+  if (view === 'line') return t('Fio de montagem', 'Strand view');
+  return t('No pescoço · ', 'Neck preview · ') + (view === 'neck' ? t('Frente', 'Front') : t('Costas', 'Back'));
+}
 
 function picture(items, targetCm, neckCm, view, threadColor) {
   const neckView = view !== 'line';
@@ -51,7 +53,7 @@ function picture(items, targetCm, neckCm, view, threadColor) {
   ctx.fillStyle = '#9e546b';
   ctx.textAlign = 'right';
   ctx.font = '26px system-ui, sans-serif';
-  ctx.fillText(labels[view], w - 52, 82);
+  ctx.fillText(viewLabel(view), w - 52, 82);
   ctx.textAlign = 'left';
 
   const stage = document.createElement('canvas');
@@ -72,8 +74,12 @@ function picture(items, targetCm, neckCm, view, threadColor) {
   const { mm, estimated } = strandSize(items);
   const used = (estimated ? '≈ ' : '') + cm(mm / 10);
   const count = items.reduce((n, item) => n + 1 + (item.children?.length || 0), 0);
-  const measures = [['Comprimento-alvo', cm(targetCm)], ['Ocupado no fio', used], ['Total de peças', String(count)]];
-  if (neckView) measures.push(['Pescoço', cm(neckCm)]);
+  const measures = [
+    [t('Comprimento-alvo', 'Target length'), cm(targetCm)],
+    [t('Ocupado no fio', 'Length used'), used],
+    [t('Total de peças', 'Total pieces'), String(count)],
+  ];
+  if (neckView) measures.push([t('Pescoço', 'Neck circumference'), cm(neckCm)]);
   const colWidth = (w - 104) / measures.length;
   measures.forEach(([label, value], i) => {
     const x = 54 + i * colWidth;
@@ -90,21 +96,22 @@ function picture(items, targetCm, neckCm, view, threadColor) {
 function open(items, targetCm, neckCm, expanded, threadColor, backView) {
   releasePreview();
   modal.dataset.imageMode = expanded ? 'expanded' : 'export';
-  modalTitle.textContent = expanded ? 'Prévia ampliada' : 'Exportar imagem';
+  modalTitle.textContent = expanded ? t('Prévia ampliada', 'Enlarged preview') : t('Exportar imagem', 'Export image');
   modal.setAttribute('aria-labelledby', 'dialog-title');
-  content.innerHTML = `<div class="image-views" role="group" aria-label="Vista da imagem">
-      <button type="button" data-view="line">Fio em linha</button>
-      <button type="button" data-view="neck">Frente</button>
-      <button type="button" data-view="back">Costas</button>
+  content.innerHTML = `<div class="image-views" role="group" aria-label="${t('Vista da imagem', 'Image view')}">
+      <button type="button" data-view="line">${t('Fio em linha', 'Strand view')}</button>
+      <button type="button" data-view="neck">${t('Frente', 'Front')}</button>
+      <button type="button" data-view="back">${t('Costas', 'Back')}</button>
     </div>
     <div class="image-preview"></div>
-    <div class="image-actions"><span class="image-dimensions"></span><a class="primary image-download" aria-disabled="true">${downloadIcon} Baixar PNG</a></div>
+    <div class="image-actions"><span class="image-dimensions"></span><a class="primary image-download" aria-disabled="true">${downloadIcon} ${t('Baixar PNG', 'Download PNG')}</a></div>
     <p class="image-status" role="status"></p>`;
   const viewButtons = [...content.querySelectorAll('[data-view]')];
   const preview = content.querySelector('.image-preview');
   const link = content.querySelector('.image-download');
   const dimensions = content.querySelector('.image-dimensions');
   const status = content.querySelector('.image-status');
+  const filenames = { line: t('em-linha', 'strand'), neck: t('no-pescoco', 'front'), back: t('de-costas', 'back') };
   let current;
   function render(view) {
     const token = ++generation;
@@ -121,11 +128,11 @@ function open(items, targetCm, neckCm, expanded, threadColor, backView) {
       else drawLine(display, items, -1, targetCm, { exporting: true, threadColor });
     }
     display.setAttribute('role', 'img');
-    display.setAttribute('aria-label', labels[view] + ', comprimento-alvo de ' + cm(targetCm));
+    display.setAttribute('aria-label', viewLabel(view) + t(', comprimento-alvo de ', ', target length ') + cm(targetCm));
     preview.replaceChildren(display);
     dimensions.textContent = expanded
-      ? 'Alvo ' + cm(targetCm) + (view !== 'line' ? ' · Pescoço ' + cm(neckCm) : '')
-      : `PNG · ${formatNumber.format(canvas.width)} × ${formatNumber.format(canvas.height)} px`;
+      ? t('Alvo ', 'Target ') + cm(targetCm) + (view !== 'line' ? t(' · Pescoço ', ' · Neck ') + cm(neckCm) : '')
+      : `PNG · ${formatNumber(canvas.width)} × ${formatNumber(canvas.height)} px`;
     link.removeAttribute('href');
     link.setAttribute('aria-disabled', 'true');
     link.download = `bancada-de-beads-${filenames[view]}-${targetCm}cm.png`;
@@ -143,7 +150,7 @@ function open(items, targetCm, neckCm, expanded, threadColor, backView) {
       event.preventDefault();
       return;
     }
-    status.textContent = 'Download da imagem iniciado.';
+    status.textContent = t('Download da imagem iniciado.', 'Image download started.');
   });
   if (!modal.open) modal.showModal();
   render(backView ? 'back' : expanded ? 'neck' : 'line');

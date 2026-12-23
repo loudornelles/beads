@@ -7,6 +7,17 @@ const eye = metal('eye-link');
 const pair = metal('link-pair');
 const ring = metal('jump-link');
 
+// Montagem inicial. Cada repetição ganha sua própria cópia ao abrir a bancada.
+const rondelle = { modelId: 'aurora-glass', color: '#DBCEC1' };
+const pinkBell = extender({ modelId: 'bell-flower', color: '#EFA8BE' });
+const pinkStrawberry = extender({ modelId: 'strawberry', color: '#EFA8BE' });
+export const STARTER = {
+  threadColor: silver,
+  target: 38,
+  items: [rondelle, pinkBell, rondelle, pinkStrawberry, rondelle, pinkBell, rondelle],
+  selected: 5
+};
+
 // Emily, do centro para a nuca. Só a argola de cada extensor ocupa o fio.
 const pearl = { modelId: 'assorted-pearl', color: '#F0EFF4' };
 const prism = { modelId: 'prism-ball', color: '#D8D3E9' };

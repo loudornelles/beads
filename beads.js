@@ -1,4 +1,5 @@
 import { CATALOG, EXTENDER } from './catalogo.js';
+import { formatNumber } from './i18n.js';
 export { CATALOG };
 
 const models = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
@@ -12,7 +13,7 @@ export function modelFor(item) {
 }
 
 export function widthLabel(model) {
-  return (model.estimated ? '≈ ' : '') + model.width.toLocaleString('pt-BR') + ' mm';
+  return (model.estimated ? '≈ ' : '') + formatNumber(model.width) + ' mm';
 }
 
 export function strandSize(items) {

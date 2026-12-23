@@ -1,21 +1,30 @@
 import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight } from './beads.js';
 import { ACCESSORIES, EXTENDER } from './catalogo.js';
-import { PRESETS } from './modelos.js';
+import { PRESETS, STARTER } from './modelos.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
 import { icon, insertIcons } from './icons.js';
 import { renderList } from './list.js';
 import { openExport, openNeck } from './export.js';
+import { t, formatNumber, setupLanguage } from './i18n.js';
+import { familyName, nameOf, packOf } from './catalog-en.js';
 
 const $ = id => document.getElementById(id);
 const threadPresets = document.querySelectorAll('.thread-presets button');
 const byId = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
 const catalogItems = [...CATALOG, ...ACCESSORIES];
-const fmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
 const storageKey = 'bancada-de-beads.rascunho.v1';
-const quantity = n => n + (n === 1 ? ' conta' : ' contas');
+const quantity = n => n + (n === 1 ? t(' conta', ' bead') : t(' contas', ' beads'));
 const piece = model => ({ modelId: model.id, color: model.color.toUpperCase() });
-const sample = ['pearl','spacer','crystal','pearl','flower','oval','spacer','strawberry','spacer','oval','flower','pearl','crystal','spacer','pearl'];
+
+// A versão anterior salvava o exemplo automaticamente, mesmo sem nenhuma edição.
+function isPreviousSample(data) {
+  const ids = ['pearl','spacer','crystal','pearl','flower','oval','spacer','strawberry','spacer','oval','flower','pearl','crystal','spacer','pearl'];
+  return data.target === 38 && data.neck === 34 && data.threadColor === DEFAULT_THREAD_COLOR
+    && data.selected === 7 && data.selectedChild === -1 && data.onExtender === false
+    && data.items.length === ids.length && data.items.every((item, i) =>
+      item?.modelId === ids[i] && item.color === byId.get(ids[i])?.color && item.width == null);
+}
 
 function savedColor(value, fallback) {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : fallback;
@@ -36,7 +45,7 @@ function restorePieces(items, hanging = false) {
 function readDraft() {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey));
-    if (data && Array.isArray(data.items)) {
+    if (data && Array.isArray(data.items) && !isPreviousSample(data)) {
       const items = restorePieces(data.items);
       const selected = Math.min(items.length - 1, Math.max(0, Number.isInteger(data.selected) ? data.selected : 0));
       const children = items[selected]?.children;
@@ -48,8 +57,11 @@ function readDraft() {
       };
     }
   } catch { /* A fresh draft also works with browser storage disabled. */ }
-  const items = sample.filter(id => byId.has(id)).map(id => piece(byId.get(id)));
-  return { items, selected: Math.min(7, items.length - 1), selectedChild: -1, onExtender: false, target: 38, neck: 34, threadColor: DEFAULT_THREAD_COLOR };
+  const items = restorePieces(STARTER.items);
+  return {
+    items, selected: Math.min(STARTER.selected, items.length - 1), selectedChild: -1, onExtender: false,
+    target: STARTER.target, neck: 34, threadColor: STARTER.threadColor
+  };
 }
 function numberInRange(n, min, max, fallback) {
   return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
@@ -64,13 +76,24 @@ let activeEdit = null;
 let drag = null;
 const history = [];
 const defaultPalette = [
-  ['#F3E6D1','Pérola'],['#E96576','Morango'],['#EFA8BE','Rosa'],['#B497D7','Lavanda'],
-  ['#8FC4DC','Azul'],['#ACBE85','Pistache'],['#D6A752','Dourado'],['#855E53','Cacau']
+  ['#F3E6D1', 'Pérola', 'Pearl'], ['#E96576', 'Morango', 'Strawberry'],
+  ['#EFA8BE', 'Rosa', 'Pink'], ['#B497D7', 'Lavanda', 'Lavender'],
+  ['#8FC4DC', 'Azul', 'Blue'], ['#ACBE85', 'Pistache', 'Pistachio'],
+  ['#D6A752', 'Dourado', 'Gold'], ['#855E53', 'Cacau', 'Cocoa']
 ];
 
+let draftSaved = false;
+function updateSavedLabel() {
+  $('saved-text').textContent = draftSaved
+    ? t('Rascunho salvo', 'Draft saved')
+    : t('Rascunho só nesta sessão', 'Draft saved for this session only');
+}
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify(state)); }
-  catch { $('saved').textContent = 'Rascunho só nesta sessão'; }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    draftSaved = true;
+  } catch { draftSaved = false; }
+  updateSavedLabel();
 }
 function remember() {
   history.push(structuredClone(state));
@@ -92,7 +115,7 @@ function undo() {
   state = history.pop();
   activeEdit = null;
   finishChange();
-  notify('Última alteração desfeita.');
+  notify(t('Última alteração desfeita.', 'Last change undone.'));
 }
 function presetFor(model, neck = state.neck) {
   return model.fit ? { ...model, ...model.fit(neck) } : model;
@@ -115,7 +138,7 @@ function updateOriginalPreset() {
   } catch { return; }
   remember();
   loadPreset(presetFor(model));
-  notify(model.name + ' atualizada. Desfazer recupera a montagem anterior.');
+  notify(model.name + t(' atualizada. Desfazer recupera a montagem anterior.', ' updated. Undo to restore your previous design.'));
 }
 function loadPreset(preset) {
   // Every bead, including mirrored pieces, gets its own editable copy.
@@ -135,7 +158,8 @@ function applyPreset(model) {
   backView = false;
   zoomed = false;
   mutate(() => loadPreset(preset));
-  notify('Modelo ' + preset.name + ' aplicado. Desfazer recupera a montagem anterior.');
+  notify(t('Modelo ' + preset.name + ' aplicado. Desfazer recupera a montagem anterior.',
+    preset.name + ' preset applied. Undo to restore your previous design.'));
 }
 
 const presetMenu = $('presets-menu');
@@ -153,10 +177,11 @@ function openPresets(last = false) {
     const option = presetMenu.children[index];
     const active = matchesPreset(preset);
     const count = preset.items.filter(item => item.children).length;
-    const detail = model.fit ? ' · base do pescoço' : count ? ' · ' + count + (count === 1 ? ' extensor' : ' extensores') : '';
-    option.querySelector('.preset-copy span').textContent = fmt.format(preset.target) + ' cm' + detail;
+    const detail = model.fit ? t(' · base do pescoço', ' · base of neck')
+      : count ? ' · ' + count + (count === 1 ? t(' extensor', ' dangle') : t(' extensores', ' dangles')) : '';
+    option.querySelector('.preset-copy span').textContent = formatNumber(preset.target) + ' cm' + detail;
     option.setAttribute('aria-disabled', String(active));
-    option.querySelector('.preset-status').textContent = active ? 'Em uso' : '';
+    option.querySelector('.preset-status').textContent = active ? t('Em uso', 'In use') : '';
   });
   (last ? presetMenu.lastElementChild : presetMenu.firstElementChild).focus();
 }
@@ -256,13 +281,13 @@ function addExtender() {
     setSelection(index);
   });
   focusPiece();
-  notify('Escolha as contas do extensor no catálogo.');
+  notify(t('Escolha as contas do extensor no catálogo.', 'Choose beads for the dangle from the catalog.'));
 }
 function finishExtender() {
   setSelection(state.selected, -1, false);
   activeEdit = null;
   finishChange();
-  notify('As próximas contas vão para o fio principal.');
+  notify(t('As próximas contas vão para o fio principal.', 'New beads will go on the main strand.'));
 }
 function addModel(model) {
   const replace = swapping && state.selected >= 0;
@@ -278,14 +303,16 @@ function addModel(model) {
       setSelection(state.items.length - 1);
     }
   });
-  notify(model.name + (replace ? ' · peça trocada' : hanging ? ' · no extensor' : ' · adicionada ao fio'));
+  const action = replace ? t('peça trocada', 'piece replaced')
+    : hanging ? t('no extensor', 'added to dangle') : t('adicionada ao fio', 'added to strand');
+  notify(nameOf(model) + ' · ' + action);
 }
 function drawCatalog() {
   const visible = catalogItems.filter(model => {
     if (family === 'SHEIN') return model.shopUrl;
     return family === 'Todas' || model.family === family;
   });
-  $('model-count').textContent = visible.length + (visible.length === 1 ? ' item' : ' itens');
+  $('model-count').textContent = visible.length + (visible.length === 1 ? ' item' : t(' itens', ' items'));
   $('catalog-note').hidden = !visible.some(model => model.shopUrl);
   $('size-note').hidden = !visible.some(model => model.estimated);
   $('tiles').replaceChildren();
@@ -298,15 +325,15 @@ function drawCatalog() {
     tile.className = 'tile';
     tile.dataset.model = model.id;
     const name = document.createElement('strong');
-    name.textContent = model.name;
+    name.textContent = nameOf(model);
     const measure = document.createElement('small');
-    measure.textContent = canAdd ? widthLabel(model) : 'Aço inox';
+    measure.textContent = canAdd ? widthLabel(model) : t('Aço inox', 'Stainless steel');
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden','true');
     tile.append(canvas, name, measure);
     if (canAdd) {
       tile.type = 'button';
-      tile.setAttribute('aria-label', model.name + ', ' + measure.textContent);
+      tile.setAttribute('aria-label', name.textContent + ', ' + measure.textContent);
       const plus = document.createElement('span');
       plus.className = 'tile-plus';
       plus.innerHTML = icon('plus');
@@ -320,9 +347,10 @@ function drawCatalog() {
   }
 }
 function setupCatalog() {
+  $('filters').replaceChildren();
   for (const name of ['Todas', 'SHEIN', ...new Set(catalogItems.map(m => m.family))]) {
     const btn = document.createElement('button');
-    btn.textContent = name;
+    btn.textContent = familyName(name);
     if (name === 'SHEIN') btn.insertAdjacentHTML('afterbegin', icon('cart'));
     btn.setAttribute('aria-pressed', String(name === family));
     btn.onclick = () => {
@@ -338,11 +366,15 @@ function updateCatalogHelp() {
   $('catalog-finish').hidden = !state.onExtender;
   $('catalog').classList.toggle('hanging', state.onExtender);
   if (family === 'Acessórios') {
-    $('catalog-help').textContent = 'As ferragens são materiais de montagem e não entram no comprimento do fio.';
+    $('catalog-help').textContent = t('As ferragens são materiais de montagem e não entram no comprimento do fio.',
+      'These findings are assembly supplies and do not count toward the strand length.');
   } else if (state.onExtender && !swapping) {
-    $('catalog-help').textContent = 'Toque para pendurar uma conta no extensor da posição ' + (state.selected + 1) + '.';
+    $('catalog-help').textContent = t('Toque para pendurar uma conta no extensor da posição ',
+      'Tap a bead to add it to the dangle at position ') + (state.selected + 1) + '.';
   } else {
-    $('catalog-help').textContent = swapping ? 'Escolha no catálogo a peça que vai substituir a selecionada.' : 'Toque em uma peça com + para adicioná-la ao fio.';
+    $('catalog-help').textContent = swapping
+      ? t('Escolha no catálogo a peça que vai substituir a selecionada.', 'Choose a replacement for the selected piece.')
+      : t('Toque em uma peça com + para adicioná-la ao fio.', 'Tap a piece marked + to add it to the strand.');
   }
 }
 function drawRuler(unit, zero) {
@@ -364,7 +396,7 @@ function drawRuler(unit, zero) {
     ruler.append(mark);
     if (full && x > 10 && x < width-10 && mm >= 0) {
       const label = document.createElement('span');
-      label.textContent = fmt.format(mm / 10) + (mm === 0 ? ' cm' : '');
+      label.textContent = formatNumber(mm / 10) + (mm === 0 ? ' cm' : '');
       label.style.left = x + 'px';
       ruler.append(label);
     }
@@ -379,10 +411,12 @@ function hitButton(hit, siblings, parent = -1) {
   const button = document.createElement('button');
   button.dataset.index = index;
   if (vertical) button.dataset.child = child;
-  const label = vertical ? 'conta ' + (child + 1) + ' do extensor ' + (index + 1) : 'peça ' + (index + 1);
-  button.setAttribute('aria-label', 'Selecionar ' + label + ', ' + model.name);
+  const label = vertical
+    ? t('conta ', 'bead ') + (child + 1) + t(' do extensor ', ' on dangle ') + (index + 1)
+    : t('peça ', 'piece ') + (index + 1);
+  button.setAttribute('aria-label', t('Selecionar ', 'Select ') + label + ', ' + nameOf(model));
   button.setAttribute('aria-pressed', String(state.selected === index && state.selectedChild === child));
-  button.title = model.name + ' · ' + widthLabel(model);
+  button.title = nameOf(model) + ' · ' + widthLabel(model);
   // Expand across the drag direction only, keeping neighbouring targets separate.
   const width = vertical ? Math.max(16, hit.width) : hit.width;
   const height = vertical ? hit.height : Math.max(hit.height + 6, 40);
@@ -417,7 +451,7 @@ function drawPreviews() {
   const canZoom = mm * 3 > viewport.clientWidth;
   if (!canZoom) zoomed = false;
   $('wire-zoom-tools').hidden = !canZoom;
-  $('wire-zoom').textContent = zoomed ? 'Ver fio inteiro' : 'Ampliar fio';
+  $('wire-zoom').textContent = zoomed ? t('Ver fio inteiro', 'Show full strand') : t('Ampliar fio', 'Zoom in');
   $('pan-left').hidden = $('pan-right').hidden = !zoomed;
   $('wire-stage').style.width = zoomed ? Math.min(3200, Math.ceil(mm * 4.6 + 64)) + 'px' : '100%';
   const longest = items.reduce((max, item) => Math.max(max, extenderHeight(item)), 0);
@@ -430,7 +464,7 @@ function drawPreviews() {
   const hits = drawLine(canvas, items, selected, target, { threadColor, selectedChild });
   wire.classList.remove('dragging');
   const movable = hits.length > 1 || hits.some(hit => hit.children?.length > 1);
-  $('wire-hint').textContent = movable ? 'Arraste para mover' : 'Vista em linha';
+  $('wire-hint').textContent = movable ? t('Arraste para mover', 'Drag to move') : t('Vista em linha', 'Strand view');
   wire.replaceChildren();
   for (const hit of hits) wire.append(hitButton(hit, hits));
   for (const hit of hits) {
@@ -449,7 +483,7 @@ function drawPreviews() {
 function renderNeck(items = state.items) {
   $('neck-front').setAttribute('aria-pressed', String(!backView));
   $('neck-back').setAttribute('aria-pressed', String(backView));
-  $('neck-preview').setAttribute('aria-label', backView ? 'Colar visto de costas' : 'Colar visto de frente');
+  $('neck-preview').setAttribute('aria-label', backView ? t('Colar visto de costas', 'Back of necklace') : t('Colar visto de frente', 'Front of necklace'));
   drawNeck($('neck-preview'), items, state.target, state.neck, state.threadColor, backView);
 }
 function updateExtender() {
@@ -457,10 +491,13 @@ function updateExtender() {
   if (!state.onExtender) return;
   const ring = state.items[state.selected];
   const count = ring.children.length;
-  $('extender-title').textContent = 'Extensor na posição ' + (state.selected + 1) + ' · ≈ ' + fmt.format(extenderHeight(ring)) + ' mm de altura';
+  $('extender-title').textContent = t('Extensor na posição ', 'Dangle at position ') + (state.selected + 1)
+    + ' · ≈ ' + formatNumber(extenderHeight(ring)) + t(' mm de altura', ' mm long');
   $('extender-help').textContent = count > 1
-    ? 'Arraste a argola para mover o conjunto ou as contas para mudar a ordem na vertical.'
-    : 'Pendure contas pelo catálogo. Para mover o conjunto, arraste a argola no fio.';
+    ? t('Arraste a argola para mover o conjunto ou as contas para mudar a ordem na vertical.',
+      'Drag the ring to move the whole dangle, or drag beads up and down to reorder them.')
+    : t('Pendure contas pelo catálogo. Para mover o conjunto, arraste a argola no fio.',
+      'Add beads from the catalog. Drag the ring along the strand to move the dangle.');
   const track = $('extender-pieces');
   track.replaceChildren();
   [ring, ...ring.children].forEach((item, i) => {
@@ -468,9 +505,10 @@ function updateExtender() {
     const canvas = document.createElement('canvas');
     const model = modelFor(item);
     button.setAttribute('aria-pressed', String(state.selectedChild === i - 1));
-    button.title = i ? 'Conta ' + i + ' · ' + model.name : 'Selecionar a argola para mover ou editar o extensor';
+    button.title = i ? t('Conta ', 'Bead ') + i + ' · ' + nameOf(model)
+      : t('Selecionar a argola para mover ou editar o extensor', 'Select the ring to move or edit the dangle');
     button.setAttribute('aria-label', button.title);
-    button.append(canvas, i ? String(i) : 'Argola');
+    button.append(canvas, i ? String(i) : t('Argola', 'Ring'));
     button.onclick = () => selectPiece(state.selected, i - 1);
     track.append(button);
     renderSwatch(canvas, model, item.color);
@@ -487,30 +525,35 @@ function updateEditor() {
   const ring = !!item?.children;
   const position = vertical ? state.selectedChild : state.selected;
   const sequence = vertical ? state.items[state.selected].children : state.items;
-  $('edit-title').textContent = ring ? 'Editar extensor' : 'Editar conta';
+  $('edit-title').textContent = ring ? t('Editar extensor', 'Edit dangle') : t('Editar conta', 'Edit bead');
   $('editor-content').hidden = !item;
   $('editor-empty').hidden = !!item;
   $('selected-no').hidden = !item;
   $('quick-remove').disabled = !item;
   $('quick-edit').disabled = !item;
-  $('wire-selection').textContent = item ? byId.get(item.modelId).name + ' · ' + (position + 1) : '';
-  const removal = ring ? 'Remover extensor e todas as contas penduradas' : vertical ? 'Remover conta do extensor' : 'Remover conta do fio';
+  $('wire-selection').textContent = item ? nameOf(byId.get(item.modelId)) + ' · ' + (position + 1) : '';
+  const removal = ring ? t('Remover extensor e todas as contas penduradas', 'Remove the dangle and all its beads')
+    : vertical ? t('Remover conta do extensor', 'Remove bead from dangle') : t('Remover conta do fio', 'Remove bead from strand');
   for (const button of [$('quick-remove'), $('remove')]) {
     button.title = removal;
     button.setAttribute('aria-label', removal);
   }
   if (!item) return;
   const model = modelFor(item);
-  $('selected-no').textContent = (vertical ? 'Pendente ' : 'Peça ') + String(position + 1).padStart(2,'0');
-  $('selected-name').textContent = model.name;
-  $('selected-size').textContent = widthLabel(model) + (vertical ? ' de largura' : ' no fio');
-  $('size-label').textContent = ring ? 'Diâmetro da argola (mm)' : vertical ? 'Largura da conta (mm)' : 'Largura no fio (mm)';
-  $('color-label').textContent = ring ? 'Cor do extensor' : 'Cor da conta';
+  $('selected-no').textContent = (vertical ? t('Pendente ', 'Charm ') : t('Peça ', 'Piece ')) + String(position + 1).padStart(2,'0');
+  $('selected-name').textContent = nameOf(model);
+  $('selected-size').textContent = widthLabel(model) + (vertical ? t(' de largura', ' wide') : t(' no fio', ' on the strand'));
+  $('size-label').textContent = ring ? t('Diâmetro da argola (mm)', 'Ring diameter (mm)')
+    : vertical ? t('Largura da conta (mm)', 'Bead width (mm)') : t('Largura no fio (mm)', 'Width on strand (mm)');
+  $('color-label').textContent = ring ? t('Cor do extensor', 'Dangle color') : t('Cor da conta', 'Bead color');
   $('swap').hidden = ring;
   $('editor').classList.toggle('vertical', vertical);
   for (const chip of $('palette').querySelectorAll('.metal')) chip.hidden = !ring;
   $('selected-pack').hidden = !ring && !model.pack;
-  $('selected-pack').textContent = ring ? 'Só a argola ocupa espaço no fio. A altura inclui a alça e a ponta da haste.' : model.pack || '';
+  $('selected-pack').textContent = ring
+    ? t('Só a argola ocupa espaço no fio. A altura inclui a alça e a ponta da haste.',
+      'Only the ring takes up space on the strand. Dangle length includes the loop and the end of the pin.')
+    : packOf(model) || '';
   $('piece-size').hidden = !byId.get(item.modelId).estimated;
   $('piece-width').value = model.width;
   $('color-code').textContent = item.color;
@@ -519,22 +562,24 @@ function updateEditor() {
   $('free-color').value = item.color;
   $('left').disabled = position === 0;
   $('right').disabled = position === sequence.length - 1;
-  $('left').setAttribute('aria-label', vertical ? 'Mover conta para cima' : 'Mover peça para a esquerda');
-  $('right').setAttribute('aria-label', vertical ? 'Mover conta para baixo' : 'Mover peça para a direita');
-  $('swap').innerHTML = icon(swapping ? 'close' : 'swap') + (swapping ? 'Cancelar' : 'Trocar');
+  $('left').setAttribute('aria-label', vertical ? t('Mover conta para cima', 'Move bead up') : t('Mover peça para a esquerda', 'Move piece left'));
+  $('right').setAttribute('aria-label', vertical ? t('Mover conta para baixo', 'Move bead down') : t('Mover peça para a direita', 'Move piece right'));
+  $('swap').innerHTML = icon(swapping ? 'close' : 'swap') + (swapping ? t('Cancelar', 'Cancel') : t('Trocar', 'Replace'));
   $('swap').setAttribute('aria-pressed', String(swapping));
 }
 function setupPalette() {
+  $('palette').replaceChildren();
   const metals = [...threadPresets].map(button => [button.value, button.textContent]);
-  for (const [color, name] of [...defaultPalette, ...metals]) {
+  for (const [color, pt, en] of [...defaultPalette, ...metals]) {
+    const name = t(pt, en ?? pt);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'color-chip';
     if (metals.some(([value]) => value === color)) btn.classList.add('metal');
     btn.dataset.color = color;
     btn.style.setProperty('--chip', color);
-    btn.title = btn.classList.contains('metal') ? name + ' do extensor' : name;
-    btn.setAttribute('aria-label', 'Cor ' + btn.title);
+    btn.title = btn.classList.contains('metal') ? name + t(' do extensor', ' dangle') : name;
+    btn.setAttribute('aria-label', t('Cor ', 'Color ') + btn.title);
     btn.onclick = () => {
       if (selectedPiece().color !== color) mutate(() => { selectedPiece().color = color; });
     };
@@ -542,8 +587,9 @@ function setupPalette() {
   }
   const picker = document.createElement('label');
   picker.className = 'custom-color';
-  picker.title = 'Escolher cor livre';
-  picker.innerHTML = icon('pipette') + '<input id="free-color" type="color" aria-label="Escolher cor livre">';
+  picker.title = t('Escolher cor livre', 'Choose a custom color');
+  picker.innerHTML = icon('pipette') + '<input id="free-color" type="color">';
+  picker.querySelector('input').setAttribute('aria-label', picker.title);
   $('palette').append(picker);
   liveSetting($('free-color'), x => x.toUpperCase(), () => selectedPiece()?.color, value => { selectedPiece().color = value; });
 }
@@ -581,26 +627,32 @@ function render() {
   $('target-plus').disabled = state.target >= 150;
   $('neck').value = state.neck;
   $('neck').style.setProperty('--fill', (state.neck-25)/35*100 + '%');
-  $('neck-value').textContent = fmt.format(state.neck) + ' cm';
+  $('neck-value').textContent = formatNumber(state.neck) + ' cm';
   const count = state.items.reduce((n, item) => n + (item.children?.length || 0) + 1, 0);
   $('piece-count').textContent = state.items.some(item => item.children)
-    ? count + (count === 1 ? ' peça' : ' peças') : quantity(count);
+    ? count + (count === 1 ? t(' peça', ' piece') : t(' peças', ' pieces')) : quantity(count);
   const { mm, estimated } = strandSize(state.items);
   const prefix = estimated ? '≈ ' : '';
   const difference = Math.round((state.target*10-mm) * 1000)/1000;
-  $('occupied').innerHTML = prefix + fmt.format(mm/10) + ' <small>cm</small>';
-  $('balance').innerHTML = prefix + fmt.format(Math.abs(difference)/10) + ' <small>cm</small>';
-  $('balance-label').textContent = difference < 0 ? 'Excedem o alvo' : difference === 0 ? 'Falta no fio' : 'Faltam no fio';
+  $('occupied').innerHTML = prefix + formatNumber(mm/10) + ' <small>cm</small>';
+  $('balance').innerHTML = prefix + formatNumber(Math.abs(difference)/10) + ' <small>cm</small>';
+  $('balance-label').textContent = difference < 0 ? t('Excedem o alvo', 'Over target')
+    : t(difference === 0 ? 'Falta no fio' : 'Faltam no fio', 'Remaining');
   const percent = Math.min(100, mm/state.target*10);
   $('length-progress').firstElementChild.style.width = percent + '%';
   $('length-progress').setAttribute('aria-valuemin','0');
   $('length-progress').setAttribute('aria-valuemax','100');
   $('length-progress').setAttribute('aria-valuenow', String(Math.round(percent)));
-  $('length-progress').setAttribute('aria-valuetext', prefix + fmt.format(mm/10) + ' cm ocupados de ' + state.target + ' cm');
+  $('length-progress').setAttribute('aria-valuetext', prefix + formatNumber(mm/10) + t(' cm ocupados de ', ' cm used out of ') + formatNumber(state.target) + ' cm');
   const fitted = fittedModel();
-  let estimate = fitted ? fitted.name + ' · ' + fmt.format(state.target - state.neck) + ' cm de folga para cair na base do pescoço.' : 'Simulação aproximada do caimento.';
-  if (difference < 0) estimate = 'As contas excedem o alvo. A prévia usa ' + fmt.format(mm/10) + ' cm.';
-  if (Math.max(mm/10, state.target) < state.neck) estimate = 'O fio é curto para fechar neste pescoço.';
+  let estimate = fitted
+    ? fitted.name + ' · ' + formatNumber(state.target - state.neck)
+      + t(' cm de folga para cair na base do pescoço.', ' cm of extra length for a fit at the base of the neck.')
+    : t('Simulação aproximada do caimento.', 'This preview shows the approximate fit.');
+  if (difference < 0) estimate = t('As contas excedem o alvo. A prévia usa ',
+    'The beads exceed your target. The preview shows ') + formatNumber(mm/10) + ' cm.';
+  if (Math.max(mm/10, state.target) < state.neck) estimate = t('O fio é curto para fechar neste pescoço.',
+    'The strand is too short to fasten around this neck.');
   $('estimate').lastElementChild.textContent = estimate;
   $('new-wire').disabled = !state.items.length;
   $('mirror').disabled = !state.items.length;
@@ -618,8 +670,11 @@ function showView() {
   $('nav-bench').toggleAttribute('aria-current', !list);
   $('nav-list').toggleAttribute('aria-current', list);
   $(list ? 'nav-list' : 'nav-bench').setAttribute('aria-current','page');
-  $('page-title').innerHTML = list ? 'Lista <em>de montagem</em>' : 'Minha <em>bancada</em>';
-  $('page-subtitle').textContent = list ? 'Confira a ordem das peças e as quantidades para montar seu colar.' : 'Monte seu colar, explore as cores e experimente o caimento.';
+  $('page-title').innerHTML = list ? t('Lista <em>de montagem</em>', 'Assembly <em>list</em>')
+    : t('Minha <em>bancada</em>', 'My <em>workbench</em>');
+  $('page-subtitle').textContent = list
+    ? t('Confira a ordem das peças e as quantidades para montar seu colar.', 'Check the bead order and quantities for your necklace.')
+    : t('Monte seu colar, explore as cores e experimente o caimento.', 'Design your necklace, try different colors and preview the fit.');
   if (!list) drawCatalog();
   render();
 }
@@ -665,7 +720,7 @@ function previewDrag(event) {
   if (drag.to !== to) {
     drag.to = to;
     drag.items = reordered(from, to, parent);
-    $('wire-hint').textContent = 'Posição ' + (to + 1) + ' de ' + hits.length;
+    $('wire-hint').textContent = t('Posição ', 'Position ') + (to + 1) + t(' de ', ' of ') + hits.length;
     renderNeck(drag.items);
   }
   const hit = hits[from];
@@ -696,15 +751,30 @@ window.addEventListener('blur', cancelDrag);
 function changeTarget(value) {
   if (!Number.isFinite(value) || value < 15 || value > 150) {
     $('target').value = state.target;
-    notify('Escolha um comprimento entre 15 e 150 cm.');
+    notify(t('Escolha um comprimento entre 15 e 150 cm.', 'Choose a length between 15 and 150 cm.'));
     return;
   }
   const target = Math.round(value * 10)/10;
   if (target !== state.target) mutate(() => { state.target = target; });
 }
+function setupTranslatedControls() {
+  setupCatalog();
+  setupPalette();
+  updateSavedLabel();
+}
 insertIcons();
-setupCatalog();
-setupPalette();
+setupLanguage(() => {
+  const scrollTop = $('tiles').scrollTop;
+  const pendingWidth = $('piece-width').value;
+  clearTimeout(toastTimer);
+  $('toast').classList.remove('visible');
+  $('toast').textContent = '';
+  setupTranslatedControls();
+  showView();
+  $('tiles').scrollTop = scrollTop;
+  $('piece-width').value = pendingWidth;
+});
+setupTranslatedControls();
 setupPresets();
 $('wire-zoom').onclick = () => {
   zoomed = !zoomed;
@@ -727,12 +797,12 @@ $('new-wire').onclick = () => {
     state.items = [];
     setSelection(-1);
   });
-  notify('Fio vazio. Desfazer recupera a montagem anterior.');
+  notify(t('Fio vazio. Desfazer recupera a montagem anterior.', 'Strand cleared. Undo to restore your previous design.'));
 };
 $('undo').onclick = undo;
 $('mirror').onclick = () => {
   mutate(() => { state.items = state.items.concat(structuredClone(state.items).reverse()); });
-  notify('Cópia espelhada adicionada ao fio.');
+  notify(t('Cópia espelhada adicionada ao fio.', 'Mirrored copy added to the strand.'));
 };
 $('swap').onclick = () => {
   swapping = !swapping;
@@ -757,7 +827,8 @@ function removePiece(index, child = -1) {
       setSelection(Math.min(index, state.items.length - 1), -1, false);
     }
   });
-  if (child < 0 && item.children?.length) notify('Extensor removido com as contas. Use Desfazer para recuperar.');
+  if (child < 0 && item.children?.length) notify(t('Extensor removido com as contas. Use Desfazer para recuperar.',
+    'Dangle and beads removed. Undo to restore them.'));
   if (fromWire) focusPiece();
 }
 $('quick-edit').onclick = showEditor;
