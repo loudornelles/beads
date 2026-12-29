@@ -1,4 +1,4 @@
-import { strandSize } from './beads.js';
+import { modelFor, strandSize } from './beads.js';
 
 const silver = '#B6BCC5';
 const extender = (...children) => ({ modelId: 'extender', color: silver, children });
@@ -99,7 +99,27 @@ export const louise = {
   }
 };
 
-// Lauren. Cada intervalo soma 18 mm com três elos duplos e a argola do pingente.
+// Na corrente, o espaço livre entre as peças não entra na lista de materiais.
+// Medidas em mm a partir do centro da frente. Só as pontas acompanham o alvo.
+function chainLayout(target, main, side, step, endRing, outerBead) {
+  const clasp = { modelId: 'clasp', color: endRing.color };
+  const half = target * 5;
+  const right = side.map((item, i) => ({ ...item, offsetMm: (i + 1) * step }));
+  if (outerBead) {
+    const last = right.at(-1);
+    const offsetMm = last.offsetMm + (modelFor(last).width + modelFor(outerBead).width) / 2;
+    right.push({ ...outerBead, offsetMm });
+  }
+  const left = right.map(item => ({ ...item, offsetMm: -item.offsetMm })).reverse();
+  const items = [
+    { ...clasp, offsetMm: -half + modelFor(clasp).width / 2 },
+    ...left, { ...main, offsetMm: 0 }, ...right,
+    { ...endRing, offsetMm: half - modelFor(endRing).width / 2 }
+  ];
+  return { target, items, center: 1 + left.length };
+}
+
+// Lauren. Cada argola fica a 18 mm da próxima, incluindo os dois cristais.
 const opalCharm = (modelId, size = {}) => ({
   modelId: 'extender', color: silver, width: 3,
   children: [{ modelId, color: '#F8F7F5', ...size, finish: 'opal' }]
@@ -107,36 +127,38 @@ const opalCharm = (modelId, size = {}) => ({
 const berry = opalCharm('aurora-strawberry');
 const opalLeaf = opalCharm('iridescent-leaf');
 const laurenCrystal = opalCharm('prism-ball', { width: 4 });
-const laurenGap = [pair, pair, pair];
 const laurenSide = [
   opalLeaf,
   opalCharm('glitter-butterfly'),
   opalLeaf,
   opalCharm('iridescent-drop'),
   laurenCrystal
-].flatMap(pendant => [...laurenGap, pendant]);
-const laurenFront = [...laurenSide.slice().reverse(), berry, ...laurenSide];
-// As duas terminações medem 21 mm. Só a corrente entre elas e os cristais varia.
-const laurenStart = [metal('clasp'), { ...ring, width: 4 }, eye, pair];
-const laurenEnd = [pair, pair, pair, { ...ring, width: 6 }];
-const laurenFixed = strandSize([...laurenStart, ...laurenFront, ...laurenEnd]).mm;
-
-function laurenChain(target) {
-  const mm = (target * 10 - laurenFixed) / 2;
-  const chain = Array(Math.floor(mm / 5)).fill(pair);
-  if (mm % 5 >= 2.5) chain.push({ ...eye, width: 2.5 });
-  return chain;
-}
+];
+const laurenRing = { ...ring, width: 6 };
 
 const lauren = {
   id: 'lauren',
   name: 'Lauren',
   threadColor: silver,
+  threadType: 'chain',
   easeCm: 2.5,
+  fit(neck) {
+    const layout = chainLayout(neck + this.easeCm, berry, laurenSide, 18, laurenRing);
+    return { ...layout, preview: [layout.center - 2, layout.center + 3] };
+  },
   previous(neck) {
-    // Reconhece os rascunhos intactos das versões com um só cristal.
+    // Versões antigas usavam elos individuais como espaçadores.
     const target = neck + this.easeCm;
-    const chain = laurenChain(target);
+    const laurenGap = [pair, pair, pair];
+    const side = laurenSide.flatMap(pendant => [...laurenGap, pendant]);
+    const laurenFront = [...side.slice().reverse(), berry, ...side];
+    const laurenStart = [metal('clasp'), { ...ring, width: 4 }, eye, pair];
+    const laurenEnd = [pair, pair, pair, laurenRing];
+    const fixed = strandSize([...laurenStart, ...laurenFront, ...laurenEnd]).mm;
+    const mm = (target * 10 - fixed) / 2;
+    const chain = Array(Math.floor(mm / 5)).fill(pair);
+    if (mm % 5 >= 2.5) chain.push({ ...eye, width: 2.5 });
+    const symmetric = [...laurenStart, ...chain, ...laurenFront, ...chain.slice().reverse(), ...laurenEnd];
     const outer = laurenGap.length + 1;
     const oldRight = [
       ...laurenFront.slice(outer, -outer), ...chain.slice().reverse(),
@@ -155,51 +177,45 @@ const lauren = {
       return { ...item, children: [child] };
     }
     return [
-      { items: byClasp.map(oldPalette), target, migrationKey: 'lauren' },
-      { items: single.map(oldPalette), target, migrationKey: 'lauren.opal' },
-      { items: single, target, migrationKey: 'lauren.crystals' }
+      { items: byClasp.map(oldPalette), target, threadType: 'plain', migrationKey: 'lauren' },
+      { items: single.map(oldPalette), target, threadType: 'plain', migrationKey: 'lauren.opal' },
+      { items: single, target, threadType: 'plain', migrationKey: 'lauren.crystals' },
+      { items: symmetric, target, threadType: 'plain', migrationKey: 'lauren.chain' }
     ];
-  },
-  fit(neck) {
-    const target = neck + this.easeCm;
-    const chain = laurenChain(target);
-    const items = [...laurenStart, ...chain, ...laurenFront, ...chain.slice().reverse(), ...laurenEnd];
-    const center = items.indexOf(berry);
-    return { items, target, center, preview: [center - 8, center + 9] };
   }
 };
 
 // Sara. Os pingentes são montados de cima para baixo. As duas pérolas
 // externas passam pelo fio principal, logo depois do último cristal.
 const gold = '#D4A437';
-const goldPair = { ...pair, color: gold };
+const saraRing = { ...ring, color: gold };
 const goldDangle = (...children) => ({ modelId: 'extender', color: gold, width: 4, children });
 const ivory = { ...pearl, color: '#FAEBD4' };
 const smoky = { ...rondelle, color: '#77556C', width: 4.5 };
 const saraFlower = goldDangle(ivory, { modelId: 'bell-flower', color: '#3C243A', width: 12, flipped: true });
-const saraSide = [
-  goldPair, goldPair, goldDangle(smoky, ivory),
-  goldPair, goldPair, goldDangle(ivory),
-  goldPair, goldPair, goldDangle(smoky), ivory,
-  ...Array(28).fill(goldPair)
-];
-const saraCenter = 1 + saraSide.length;
+const saraSide = [goldDangle(smoky, ivory), goldDangle(ivory), goldDangle(smoky)];
+const saraLayout = chainLayout(40, saraFlower, saraSide, 14, saraRing, ivory);
 const sara = {
   id: 'sara',
   name: 'Sara',
-  target: 40,
   threadColor: gold,
+  threadType: 'chain',
+  ...saraLayout,
+  preview: [1, saraLayout.items.length - 1],
   previous() {
-    const items = this.items.slice();
-    items[this.center] = goldDangle(ivory, { modelId: 'cup-flower', color: '#3C243A', width: 12 });
-    return { items };
-  },
-  items: [
-    { modelId: 'clasp', color: gold }, ...saraSide.slice().reverse(),
-    saraFlower, ...saraSide, goldPair, { ...ring, color: gold }
-  ],
-  center: saraCenter,
-  preview: [saraCenter - 10, saraCenter + 11]
+    const goldPair = { ...pair, color: gold };
+    const side = [...saraSide.flatMap(item => [goldPair, goldPair, item]), ivory, ...Array(28).fill(goldPair)];
+    const items = [
+      { modelId: 'clasp', color: gold }, ...side.slice().reverse(),
+      saraFlower, ...side, goldPair, saraRing
+    ];
+    const oldCup = items.slice();
+    oldCup[1 + side.length] = goldDangle(ivory, { modelId: 'cup-flower', color: '#3C243A', width: 12 });
+    return [
+      { items: oldCup, threadType: 'plain', migrationKey: 'sara' },
+      { items, threadType: 'plain', migrationKey: 'sara.chain' }
+    ];
+  }
 };
 
 // Márcia. As pérolas separam cada pingente, do coração até as folhinhas.

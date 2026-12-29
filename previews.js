@@ -44,7 +44,13 @@ function wash(ctx, path, color) {
 }
 
 // A corrente se conecta à borda da argola. O centro fica vazado nas duas vistas.
-function ringOpening(mask, x, y, diameter) {
+function hardwareOpening(mask, piece, x, y, unit, chain) {
+  const diameter = piece.model.width * unit;
+  if (chain && piece.model.id === 'clasp') {
+    mask.rect(x - diameter * .43, y - diameter * .24, diameter * .77, diameter * .48);
+    return;
+  }
+  if (!piece.openRing && !(chain && piece.extender)) return;
   const radius = diameter * .34;
   mask.moveTo(x + radius, y);
   mask.arc(x, y, radius, 0, 2 * PI);
@@ -70,6 +76,91 @@ function drawThread(ctx, path, color, width, mask) {
   ctx.lineWidth = width * 0.30;
   ctx.stroke(path);
   ctx.restore();
+  ctx.restore();
+}
+
+// Os elos fazem parte do fio. Em escalas pequenas, simplifique a trama
+// projetada sem alterar as medidas nem as posições de montagem das contas.
+function drawChain(ctx, points, color, unit, scale, mask) {
+  let length = 0;
+  const curve = points.map(({ x, y }, i) => {
+    if (i) length += Math.hypot(x - points[i - 1].x, y - points[i - 1].y);
+    return { x, y, distance: length };
+  });
+  const count = Math.max(1, Math.round(length / Math.max(2.6 * unit, 3.4 / scale)));
+  const pitch = length / count;
+  const wire = Math.max(.42 * unit, .83 / scale);
+  const links = new Path2D();
+  const crossings = new Path2D();
+  const glints = new Path2D();
+  let a = curve[0];
+  for (let i = 0; i < count; i++) {
+    const b = pointAt(curve, (i + 1) * pitch);
+    const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+    const side = i % 2;
+    const angle = Math.atan2(b.y - a.y, b.x - a.x) + (side ? -.14 : .04);
+    const rx = pitch * .64, ry = pitch * (side ? .19 : .35);
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    function arc(path, start, end) {
+      const dx = rx * Math.cos(start), dy = ry * Math.sin(start);
+      path.moveTo(x + cos * dx - sin * dy, y + sin * dx + cos * dy);
+      path.ellipse(x, y, rx, ry, angle, start, end);
+    }
+    arc(links, 0, 2 * PI);
+    if (!side) {
+      // Repita um trecho de cada extremidade por cima do elo vizinho.
+      arc(crossings, .05, .94);
+      arc(crossings, PI + .05, PI + .94);
+    }
+    arc(glints, PI * 1.18, PI * 1.53);
+    arc(glints, .26, .9);
+    a = b;
+  }
+  ctx.save();
+  ctx.clip(mask, 'evenodd');
+  ctx.save();
+  ctx.translate(0, wire * .55);
+  ctx.strokeStyle = 'rgba(64,45,34,.24)';
+  ctx.lineWidth = wire * 1.35;
+  ctx.stroke(links);
+  ctx.restore();
+  for (const path of [links, crossings]) {
+    ctx.strokeStyle = 'rgba(58,40,40,.88)';
+    ctx.lineWidth = wire * 1.24;
+    ctx.stroke(path);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = wire * .82;
+    ctx.stroke(path);
+  }
+  ctx.strokeStyle = 'rgba(255,255,250,.88)';
+  ctx.lineWidth = wire * .38;
+  ctx.stroke(glints);
+  ctx.restore();
+}
+
+function insertionMarker(ctx, x, y) {
+  ctx.save();
+  const cy = Math.max(12, y - 22);
+  ctx.strokeStyle = ctx.fillStyle = '#ad4965';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x, cy);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 2.6, 0, 2 * PI);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, cy, 9, 0, 2 * PI);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - 4, cy);
+  ctx.lineTo(x + 4, cy);
+  ctx.moveTo(x, cy - 4);
+  ctx.lineTo(x, cy + 4);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -132,11 +223,14 @@ function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY, dragX) 
 }
 
 export function drawLine(canvas, items, selectedIndex, targetCm, {
-  exporting = false, threadColor = DEFAULT_THREAD_COLOR, dragX, selectedChild = -1, dragY
+  exporting = false, threadColor = DEFAULT_THREAD_COLOR, dragX, selectedChild = -1, dragY,
+  threadType = 'plain', insertAt
 } = {}) {
   const { ctx, width, height } = surface(canvas);
   const pieces = resolvePieces(items);
-  const length = pieces.reduce((sum, piece) => sum + piece.model.width, 0);
+  const chain = threadType === 'chain';
+  const occupied = pieces.reduce((sum, piece) => sum + piece.model.width, 0);
+  const length = chain ? Math.max(occupied, targetCm * 10) : occupied;
   const above = pieces.reduce((max, { model }) => Math.max(max, model.height * (model.anchor ?? .5)), 0);
   const below = pieces.reduce((max, { model, extender }) =>
     Math.max(max, extender?.height ?? model.height * (1 - (model.anchor ?? .5))), 0);
@@ -159,30 +253,41 @@ export function drawLine(canvas, items, selectedIndex, targetCm, {
     ctx.fillStyle = '#fbf6ef';
     ctx.fillRect(0, 0, width, height);
   }
-  const thread = new Path2D();
-  thread.moveTo(edge, threadY(edge));
-  thread.quadraticCurveTo(midpoint, 2 * bottom - threadY(edge), width - edge, threadY(edge));
-  let cursor = midpoint - length * unit / 2;
   const mask = new Path2D();
   mask.rect(0, 0, width, height);
-  let edgeX = cursor;
-  for (const { model, openRing } of pieces) {
-    const w = model.width * unit;
-    const cx = edgeX + w / 2;
-    if (openRing) ringOpening(mask, cx, threadY(cx), w);
-    edgeX += w;
+  let cursor = midpoint - occupied * unit / 2;
+  for (const piece of pieces) {
+    const w = piece.model.width * unit;
+    piece.x = chain ? midpoint + items[piece.index].offsetMm * unit : cursor + w / 2;
+    hardwareOpening(mask, piece, piece.x, threadY(piece.x), unit, chain);
+    cursor += w;
   }
-  drawThread(ctx, thread, threadColor, Math.max(1.35, unit * 0.43), mask);
+  if (chain) {
+    const first = pieces[0], last = pieces.at(-1);
+    const start = first?.model.id === 'clasp' && first.x - edge <= unit * first.model.width / 2 + .01
+      ? first.x : edge;
+    const end = last?.model.id === 'jump-link' && width - edge - last.x <= unit * last.model.width / 2 + .01
+      ? last.x : width - edge;
+    const points = Array.from({ length: 49 }, (_, i) => {
+      const x = start + (end - start) * i / 48;
+      return { x, y: threadY(x) };
+    });
+    drawChain(ctx, points, threadColor, unit, 1, mask);
+  } else {
+    const thread = new Path2D();
+    thread.moveTo(edge, threadY(edge));
+    thread.quadraticCurveTo(midpoint, 2 * bottom - threadY(edge), width - edge, threadY(edge));
+    drawThread(ctx, thread, threadColor, Math.max(1.35, unit * 0.43), mask);
+  }
   const regions = [];
   let lifted;
   for (const piece of pieces) {
-    const { model, color, index, extender } = piece;
+    const { model, color, index, extender, x } = piece;
     const beadWidth = model.width * unit;
     const beadHeight = model.height * unit;
-    const x = cursor + beadWidth / 2;
     const y = threadY(x) + beadHeight * (.5 - (model.anchor ?? .5));
     const angle = model.anchor || extender ? 0 : Math.atan(-2 * sag * (x - midpoint) / (midpoint * midpoint));
-    const hit = { x: cursor, y: y - beadHeight / 2, width: beadWidth, height: beadHeight, index };
+    const hit = { x: x - beadWidth / 2, y: y - beadHeight / 2, width: beadWidth, height: beadHeight, index };
     const selected = index === selectedIndex && !exporting;
     const mainSelected = selected && selectedChild < 0;
     if (mainSelected) selectionOutline(ctx, x, y, beadWidth, beadHeight, angle);
@@ -200,11 +305,14 @@ export function drawLine(canvas, items, selectedIndex, targetCm, {
       paint(x, y);
     }
     regions.push(hit);
-    cursor += beadWidth;
   }
   lifted?.();
+  if (chain && !exporting && Number.isFinite(insertAt)) {
+    const x = midpoint + insertAt * unit;
+    insertionMarker(ctx, x, threadY(x));
+  }
   ctx.restore();
-  return regions;
+  return Object.assign(regions, { unit, midpoint, threadY });
 }
 
 // A half-loop in millimetres. The front can hang lower than the rear.
@@ -399,7 +507,7 @@ function drawFigure(ctx, radius, back, paint) {
   ink(ctx, 'M -23.2 22.7 Q -14.7 28.7 -4.6 30.1', paint(179, 128, 108, .24), 0.48);
 }
 
-export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_THREAD_COLOR, back = false, skinTone = DEFAULT_SKIN_TONE) {
+export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_THREAD_COLOR, back = false, skinTone = DEFAULT_SKIN_TONE, threadType = 'plain') {
   const { ctx, width, height } = surface(canvas);
   const pieces = resolvePieces(items);
   const radius = Math.max(1, neckCm * 10 / (2 * PI));
@@ -429,9 +537,7 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
   drawFigure(ctx, radius, back, skinPaint(skinTone));
 
   ctx.translate(0, anchorY);
-  const thread = new Path2D();
-  thread.moveTo(points[0].x, points[0].y);
-  for (const p of points.slice(1)) thread.lineTo(p.x, p.y);
+  const chain = threadType === 'chain';
   const mask = new Path2D();
   mask.rect(-width / (2 * scale), -anchorY, width / scale, height / scale);
 
@@ -441,7 +547,7 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
   let cursor = -occupied / 2;
   for (const piece of pieces) {
     const { model } = piece;
-    const offset = cursor + model.width / 2;
+    const offset = chain ? items[piece.index].offsetMm : cursor + model.width / 2;
     const onRear = Math.abs(offset) > frontLength / 2;
     if (onRear === back) {
       const distance = back ? offset - Math.sign(offset) * circumference / 2 : offset;
@@ -449,13 +555,20 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
       const a = pointAt(points, center - model.width / 2);
       const b = pointAt(points, center + model.width / 2);
       const p = pointAt(points, center);
-      if (piece.openRing) ringOpening(mask, p.x, p.y, model.width);
+      hardwareOpening(mask, piece, p.x, p.y, 1, chain);
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
       visible.push({ ...piece, p, angle, depth: Math.abs(distance) });
     }
     cursor += model.width;
   }
-  drawThread(ctx, thread, threadColor, 1.15, mask);
+  if (chain) {
+    drawChain(ctx, points, threadColor, 1, scale, mask);
+  } else {
+    const thread = new Path2D();
+    thread.moveTo(points[0].x, points[0].y);
+    for (const p of points.slice(1)) thread.lineTo(p.x, p.y);
+    drawThread(ctx, thread, threadColor, 1.15, mask);
+  }
   // Near the sides the string turns away from the viewer. Centres get closer
   // in projection, while a round pearl keeps its diameter and overlaps its neighbours.
   visible.sort((a, b) => b.depth - a.depth);

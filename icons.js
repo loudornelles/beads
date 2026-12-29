@@ -1,4 +1,11 @@
 const paths = {
+  bookmark: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/>',
+  person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2a4.5 4.5 0 0 1 4.5-4.5h5A4.5 4.5 0 0 1 16 18v2m0-15a3.5 3.5 0 0 1 0 6.5m2 2.5q4 1 4 6"/>',
+  refresh: '<path d="M20 10A8 8 0 0 0 6 6l-3 4m0-6v6h6M4 14a8 8 0 0 0 14 4l3-4m0 6v-6h-6"/>',
+  more: '<g fill="currentColor"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></g>',
+  cord: '<path d="M1 9q11 9 22 0"/>',
+  chain: '<g transform="rotate(-25 12 12)"><rect x="1" y="8" width="10" height="8" rx="4"/><rect x="13" y="8" width="10" height="8" rx="4"/><path d="M7 12h10"/></g>',
   extender: '<path d="M2 5h4m6 0h4M9 8v3m0 5v2M19 9v6m-3-3h6"/><circle cx="9" cy="5" r="3"/><circle cx="9" cy="13.5" r="2.5"/><circle cx="9" cy="20" r="2"/>',
   cart: '<path d="M2.5 4h2.8l2.5 11h10.9l2.6-8H6.1M8 15l-1.2 2h12"/><circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/>',
   instagram: '<rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="17.7" cy="6.4" r="1.2" fill="currentColor" stroke="none"/>',

@@ -37,7 +37,7 @@ function viewLabel(view) {
   return t('No pescoço · ', 'Neck preview · ') + (view === 'neck' ? t('Frente', 'Front') : t('Costas', 'Back'));
 }
 
-function picture(items, targetCm, neckCm, view, threadColor) {
+function picture(items, targetCm, neckCm, view, threadColor, threadType) {
   const neckView = view !== 'line';
   const canvas = document.createElement('canvas');
   canvas.width = 1440;
@@ -60,8 +60,8 @@ function picture(items, targetCm, neckCm, view, threadColor) {
   const stage = document.createElement('canvas');
   stage.width = w - 104;
   stage.height = h - 288;
-  if (neckView) drawNeck(stage, items, targetCm, neckCm, threadColor, view === 'back', skinTone);
-  else drawLine(stage, items, -1, targetCm, { exporting: true, threadColor });
+  if (neckView) drawNeck(stage, items, targetCm, neckCm, threadColor, view === 'back', skinTone, threadType);
+  else drawLine(stage, items, -1, targetCm, { exporting: true, threadColor, threadType });
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(52, 130, stage.width, stage.height, 18);
@@ -100,7 +100,7 @@ function picture(items, targetCm, neckCm, view, threadColor) {
   return canvas;
 }
 
-function open(items, targetCm, neckCm, expanded, threadColor, backView) {
+function open(items, targetCm, neckCm, expanded, threadColor, backView, threadType) {
   releasePreview();
   modal.dataset.imageMode = expanded ? 'expanded' : 'export';
   modalTitle.textContent = expanded ? t('Prévia ampliada', 'Enlarged preview') : t('Exportar imagem', 'Export image');
@@ -132,14 +132,14 @@ function open(items, targetCm, neckCm, expanded, threadColor, backView) {
     picker.hidden = view === 'line';
     status.textContent = '';
     for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
-    const canvas = picture(items, targetCm, neckCm, view, threadColor);
+    const canvas = picture(items, targetCm, neckCm, view, threadColor, threadType);
     let display = canvas;
     if (expanded) {
       display = document.createElement('canvas');
       display.width = 1280;
       display.height = view !== 'line' ? 960 : lineHeight(items, 410);
-      if (view !== 'line') drawNeck(display, items, targetCm, neckCm, threadColor, view === 'back', skinTone);
-      else drawLine(display, items, -1, targetCm, { exporting: true, threadColor });
+      if (view !== 'line') drawNeck(display, items, targetCm, neckCm, threadColor, view === 'back', skinTone, threadType);
+      else drawLine(display, items, -1, targetCm, { exporting: true, threadColor, threadType });
     }
     display.setAttribute('role', 'img');
     display.setAttribute('aria-label', viewLabel(view) + t(', comprimento-alvo de ', ', target length ') + cm(targetCm));
@@ -175,10 +175,10 @@ function open(items, targetCm, neckCm, expanded, threadColor, backView) {
   }
 }
 
-export function openExport(items, targetCm, neckCm, threadColor, backView) {
-  open(items, targetCm, neckCm, false, threadColor, backView);
+export function openExport(items, targetCm, neckCm, threadColor, backView, threadType) {
+  open(items, targetCm, neckCm, false, threadColor, backView, threadType);
 }
 
-export function openNeck(items, targetCm, neckCm, threadColor, backView) {
-  open(items, targetCm, neckCm, true, threadColor, backView);
+export function openNeck(items, targetCm, neckCm, threadColor, backView, threadType) {
+  open(items, targetCm, neckCm, true, threadColor, backView, threadType);
 }

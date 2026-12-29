@@ -10,7 +10,7 @@ function makeElement(tag, className, value) {
   return el;
 }
 
-export function renderList(items, targetCm, onSelect) {
+export function renderList(items, targetCm, onSelect, threadType = 'plain') {
   const sequence = document.getElementById('sequence');
   const materials = document.getElementById('materials');
   const chips = document.createDocumentFragment();
@@ -18,6 +18,8 @@ export function renderList(items, targetCm, onSelect) {
   const swatches = [];
   const groups = new Map();
   const { mm, estimated } = strandSize(items);
+  const chain = threadType === 'chain';
+  const chainMm = Math.max(targetCm * 10, mm);
   let count = 0;
   let extenders = 0;
 
@@ -41,16 +43,26 @@ export function renderList(items, targetCm, onSelect) {
     if (model.estimated) group.model = model;
     groups.set(key, group);
 
+    const li = document.createElement('li');
+    let placement = '';
+    if (chain && parent === chips) {
+      const distance = formatNumber(chainMm / 2 + item.offsetMm) + ' mm';
+      placement = t('Centro a ' + distance + ' da ponta esquerda', 'Center ' + distance + ' from the left end');
+      const caption = makeElement('span', 'chain-distance', distance);
+      caption.title = placement;
+      caption.setAttribute('aria-hidden', 'true');
+      li.append(caption);
+    }
     const chip = makeElement('button', 'sequence-chip');
     if (item.flipped) chip.classList.add('flipped');
     const detail = nameOf(model) + ', ' + widthLabel(model) + t(', cor ', ', color ') + color
-      + (item.flipped ? t(', virada 180°', ', flipped 180°') : '');
+      + (item.flipped ? t(', virada 180°', ', flipped 180°') : '')
+      + (placement ? ', ' + placement : '');
     chip.type = 'button';
     chip.title = detail;
     chip.setAttribute('aria-label', t('Editar ', 'Edit ') + label + ', ' + detail);
     chip.append(makeElement('span', 'sequence-number', position), thumbnail('sequence-bead', model, color));
     chip.addEventListener('click', select);
-    const li = document.createElement('li');
     li.append(chip);
     parent.append(li);
     return li;
@@ -134,11 +146,15 @@ export function renderList(items, targetCm, onSelect) {
   sequence.classList.toggle('has-extenders', !!extenders);
   materials.replaceChildren(rows);
   document.getElementById('list-shop-note').hidden = !hasShopLinks;
-  document.getElementById('sequence-help').textContent = extenders
-    ? t('Siga o fio da esquerda para a direita. Monte as peças empilhadas de cima para baixo. A altura indicada vai do fio até a ponta. Selecione uma peça para editá-la.',
-      'Follow the strand from left to right. Assemble stacked beads from top to bottom. Length is measured from the strand to the tip. Select a piece to edit it.')
-    : t('Siga a sequência da esquerda para a direita. Selecione uma peça para editá-la.',
-      'Follow the sequence from left to right. Select a piece to edit it.');
+  const guide = chain
+    ? t('A medida acima de cada peça indica a distância da ponta esquerda da corrente até o centro da peça.',
+      'The number above each piece shows how far its center is from the left end of the chain.')
+    : extenders ? t('Siga o fio da esquerda para a direita.', 'Follow the strand from left to right.')
+      : t('Siga a sequência da esquerda para a direita.', 'Follow the sequence from left to right.');
+  document.getElementById('sequence-help').textContent = guide
+    + (extenders ? t(' Monte as peças empilhadas de cima para baixo. A altura indicada vai do fio até a ponta.',
+      ' Assemble stacked beads from top to bottom. Length is measured from the strand to the tip.') : '')
+    + t(' Selecione uma peça para editá-la.', ' Select a piece to edit it.');
   document.getElementById('material-width').textContent = extenders ? t('Largura', 'Width') : t('Largura no fio', 'Width on strand');
   const beads = count - extenders;
   const beadCount = beads + (beads === 1 ? t(' conta', ' bead') : t(' contas', ' beads'));
@@ -147,8 +163,12 @@ export function renderList(items, targetCm, onSelect) {
     : beadCount;
   const used = formatNumber(mm / 10) + ' cm';
   const target = formatNumber(targetCm) + ' cm';
-  const total = t(used + (extenders ? ' ocupados no fio de ' : ' em contas de um fio de ') + target + '.',
-    used + ' of the ' + target + ' strand used.');
+  const length = formatNumber(chainMm / 10) + ' cm';
+  const total = chain
+    ? t(used + ' ocupados na corrente de ' + length + '.', used + ' of the ' + length + ' chain used.')
+      + (mm > targetCm * 10 ? t(' O alvo é de ', ' The target is ') + target + '.' : '')
+    : t(used + (extenders ? ' ocupados no fio de ' : ' em contas de um fio de ') + target + '.',
+      used + ' of the ' + target + ' strand used.');
   document.getElementById('list-total').textContent = (estimated ? '≈ ' : '') + total
     + (extenders ? t(' A medida inclui as argolas e exclui as contas penduradas.', ' This includes the jump rings and excludes the hanging beads.') : '')
     + (hasEstimates ? t(' Há medidas estimadas.', ' Some measurements are estimates.') : '');

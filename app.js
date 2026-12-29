@@ -1,6 +1,7 @@
 import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight, sharedLeafRing } from './beads.js';
 import { ACCESSORIES, EXTENDER } from './catalogo.js';
 import { PRESETS, STARTER } from './modelos.js';
+import { chainLength, fitChain, insertOnChain, moveOnChain, resizeChain, mirrorChain } from './chain.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
 import { setupSkinPicker, skinTone } from './skin.js';
@@ -9,6 +10,7 @@ import { renderList } from './list.js';
 import { openExport, openNeck } from './export.js';
 import { t, formatNumber, setupLanguage } from './i18n.js';
 import { familyName, nameOf, packOf } from './catalog-en.js';
+import { setupLibrary } from './library.js';
 
 const $ = id => document.getElementById(id);
 const threadPresets = document.querySelectorAll('.thread-presets button');
@@ -16,6 +18,8 @@ const byId = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
 const catalogItems = [...CATALOG, ...ACCESSORIES];
 const finishTiles = new Map();
 const storageKey = 'bancada-de-beads.rascunho.v1';
+const accountDraft = storageKey + '.session';
+let accountId = null;
 const quantity = n => n + (n === 1 ? t(' conta', ' bead') : t(' contas', ' beads'));
 const isMetal = model => model?.family === 'Metálicas' || model?.metallic === true;
 const piece = model => ({ modelId: model.id, color: catalogColor(model) });
@@ -70,13 +74,15 @@ function restorePieces(items, hanging = false) {
     if (item.finish === 'opal' && model !== EXTENDER) restored.finish = item.finish;
     if (item.flipped === true && model !== EXTENDER) restored.flipped = true;
     if (model === EXTENDER) restored.children = restorePieces(item.children, true);
+    if (!hanging && Number.isFinite(item.offsetMm)) restored.offsetMm = item.offsetMm;
     result.push(restored);
   }
   return result;
 }
-function readDraft() {
+function readDraft(fallback) {
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey));
+    const data = accountId ? JSON.parse(sessionStorage.getItem(accountDraft)) : JSON.parse(localStorage.getItem(storageKey));
+    if (accountId && data?.owner !== accountId) return fallback;
     if (data && Array.isArray(data.items) && !isPreviousSample(data)) {
       data.selected = splitLegacyLeaves(data.items, data.selected);
       data.items.forEach((item, index) => {
@@ -84,20 +90,29 @@ function readDraft() {
         if (index === data.selected) data.selectedChild = child;
       });
       const items = restorePieces(data.items);
-      const selected = Math.min(items.length - 1, Math.max(0, Number.isInteger(data.selected) ? data.selected : 0));
+      const target = numberInRange(data.target, 15, 150, 38);
+      const threadType = data.threadType === 'chain' ? 'chain' : 'plain';
+      let insertAt = null;
+      if (threadType === 'chain') {
+        fitChain(items, target);
+        const half = chainLength(items, target) / 2;
+        insertAt = numberInRange(data.insertAt, -half, half, null);
+      }
+      const selected = insertAt != null ? -1 : Math.min(items.length - 1, Math.max(0, Number.isInteger(data.selected) ? data.selected : 0));
       const children = items[selected]?.children;
       const selectedChild = Number.isInteger(data.selectedChild) && children?.[data.selectedChild] ? data.selectedChild : -1;
       return {
         items, selected, selectedChild, onExtender: !!children && (selectedChild >= 0 || data.onExtender === true),
-        target: numberInRange(data.target, 15, 150, 38), neck: numberInRange(data.neck, 25, 60, 34),
+        target, threadType, insertAt, neck: numberInRange(data.neck, 25, 60, 34),
         threadColor: savedColor(data.threadColor, DEFAULT_THREAD_COLOR), ...finishSettings(data)
       };
     }
   } catch { /* A fresh draft also works with browser storage disabled. */ }
+  if (fallback) return fallback;
   const items = restorePieces(STARTER.items);
   return {
     items, selected: Math.min(STARTER.selected, items.length - 1), selectedChild: -1, onExtender: false,
-    target: STARTER.target, neck: 34, threadColor: STARTER.threadColor, ...finishSettings()
+    target: STARTER.target, neck: 34, threadType: 'plain', insertAt: null, threadColor: STARTER.threadColor, ...finishSettings()
   };
 }
 function numberInRange(n, min, max, fallback) {
@@ -111,6 +126,10 @@ let swapping = false;
 let toastTimer;
 let activeEdit = null;
 let drag = null;
+let wireLayout;
+const isChain = () => state.threadType === 'chain';
+const chainMm = () => chainLength(state.items, state.target);
+const positionLabel = offset => formatNumber(offset + chainMm() / 2) + ' mm';
 const history = [];
 const defaultPalette = [
   ['#F3E6D1', 'Pérola', 'Pearl'], ['#E96576', 'Morango', 'Strawberry'],
@@ -122,15 +141,36 @@ const defaultPalette = [
 let draftSaved = false;
 function updateSavedLabel() {
   $('saved-text').textContent = draftSaved
-    ? t('Rascunho salvo', 'Draft saved')
+    ? accountId ? t('Rascunho nesta aba', 'Draft in this tab') : t('Rascunho salvo', 'Draft saved')
     : t('Rascunho só nesta sessão', 'Draft saved for this session only');
 }
 function save() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
+    if (accountId) sessionStorage.setItem(accountDraft, JSON.stringify({ ...state, owner: accountId }));
+    else localStorage.setItem(storageKey, JSON.stringify(state));
     draftSaved = true;
   } catch { draftSaved = false; }
   updateSavedLabel();
+}
+function changeAccount(uid) {
+  if (accountId === uid) return;
+  cancelDrag();
+  clearToast();
+  // Mantenha o rascunho do visitante e a galeria da conta separados.
+  if (accountId) {
+    try { sessionStorage.removeItem(accountDraft); } catch { /* armazenamento indisponível */ }
+    accountId = null;
+    state = readDraft();
+    if ($('modal').open) $('modal').close();
+    $('dialog-content').replaceChildren();
+  }
+  accountId = uid;
+  if (uid) state = readDraft(state);
+  history.length = 0;
+  activeEdit = null;
+  swapping = zoomed = backView = false;
+  save();
+  showView();
 }
 function remember() {
   history.push(structuredClone(state));
@@ -158,8 +198,11 @@ function presetFor(model, neck = state.neck) {
   return model.fit ? { ...model, ...model.fit(neck) } : model;
 }
 function matchesPreset(preset) {
-  return state.target === preset.target && state.threadColor === preset.threadColor
-    && state.items.length === preset.items.length && JSON.stringify(state.items) === JSON.stringify(preset.items);
+  if (state.target !== preset.target || state.threadColor !== preset.threadColor
+      || state.threadType !== (preset.threadType || 'plain') || state.items.length !== preset.items.length) return false;
+  // Ao experimentar o fio liso, guarde os intervalos da corrente para a volta.
+  const plain = (key, value) => key === 'offsetMm' ? undefined : value;
+  return JSON.stringify(state.items, isChain() ? null : plain) === JSON.stringify(preset.items);
 }
 function fittedModel() {
   return PRESETS.find(model => model.fit && matchesPreset(presetFor(model)));
@@ -186,6 +229,7 @@ function loadPreset(preset) {
   // Every bead, including mirrored pieces, gets its own editable copy.
   state.items = restorePieces(preset.items);
   state.target = preset.target;
+  state.threadType = preset.threadType || 'plain';
   state.threadColor = preset.threadColor;
   setSelection(preset.center ?? Math.floor(state.items.length / 2), -1, false);
 }
@@ -252,7 +296,9 @@ function setupPresets() {
       const preset = presetFor(model);
       const thumb = presetMenu.children[index].querySelector('canvas');
       const items = preset.preview ? preset.items.slice(...preset.preview) : preset.items;
-      drawLine(thumb, items, -1, preset.target, { threadColor: preset.threadColor });
+      const { threadColor, threadType } = preset;
+      const length = threadType === 'chain' ? (items.at(-1).offsetMm + 6) / 5 : preset.target;
+      drawLine(thumb, items, -1, length, { threadColor, threadType });
     });
   }).observe(presetMenu);
   presetToggle.onclick = () => presetMenu.hidden ? openPresets() : closePresets(true);
@@ -280,11 +326,16 @@ function setupPresets() {
   document.addEventListener('pointerdown', dismissOutside);
   document.addEventListener('focusin', dismissOutside);
 }
+function clearToast() {
+  clearTimeout(toastTimer);
+  $('toast').classList.remove('visible');
+  $('toast').textContent = '';
+}
 function notify(message) {
   clearTimeout(toastTimer);
   $('toast').textContent = message;
   $('toast').classList.add('visible');
-  toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 1700);
+  toastTimer = setTimeout(clearToast, 1700);
 }
 function showEditor() {
   $('editor').scrollIntoView({ block: 'nearest' });
@@ -340,6 +391,11 @@ function duplicateSelected() {
   const vertical = state.selectedChild >= 0;
   const next = (vertical ? state.selectedChild : state.selected) + 1;
   mutate(() => {
+    if (!vertical && isChain()) {
+      const index = insertOnChain(state.items, state.target, structuredClone(item), null, state.selected);
+      setSelection(index, -1, state.onExtender);
+      return;
+    }
     const sequence = vertical ? state.items[state.selected].children : state.items;
     sequence.splice(next, 0, structuredClone(item));
     if (vertical) setSelection(state.selected, next);
@@ -351,9 +407,17 @@ function duplicateSelected() {
     : t('Conta duplicada à direita.', 'Bead duplicated to the right.'));
 }
 function setSelection(index, child = -1, editExtender = true) {
+  state.insertAt = null;
   state.selected = index;
   state.selectedChild = child;
   state.onExtender = !!state.items[index]?.children && editExtender;
+}
+function insertPiece(item, after) {
+  if (isChain()) {
+    return insertOnChain(state.items, state.target, item, state.insertAt, state.selected);
+  }
+  state.items.splice(after, 0, item);
+  return after;
 }
 function focusPiece() {
   const selector = '[data-index="' + state.selected + '"]' + (state.selectedChild < 0
@@ -376,10 +440,8 @@ function selectPiece(index, child = -1) {
 function addExtender() {
   if (family === 'Acessórios') $('filters').firstElementChild.click();
   mutate(() => {
-    const index = state.selected + 1;
     const color = state.metalColor ?? (state.threadColor === DEFAULT_THREAD_COLOR ? EXTENDER.color : state.threadColor);
-    state.items.splice(index, 0, { modelId: EXTENDER.id, color, children: [] });
-    setSelection(index);
+    setSelection(insertPiece({ modelId: EXTENDER.id, color, children: [] }, state.selected + 1));
   });
   focusPiece();
   notify(t('Escolha as contas do extensor no catálogo.', 'Choose beads for the dangle from the catalog.'));
@@ -398,10 +460,13 @@ function addModel(model) {
       const children = state.items[state.selected].children;
       if (!replace) state.selectedChild = children.length;
       children[state.selectedChild] = piece(model);
-    } else if (replace) state.items[state.selected] = piece(model);
-    else {
-      state.items.push(piece(model));
-      setSelection(state.items.length - 1);
+    } else if (replace) {
+      const replacement = piece(model);
+      if (isChain()) replacement.offsetMm = state.items[state.selected].offsetMm;
+      state.items[state.selected] = replacement;
+      if (isChain()) fitChain(state.items, state.target);
+    } else {
+      setSelection(insertPiece(piece(model), state.items.length));
     }
   });
   const action = replace ? t('peça trocada', 'piece replaced')
@@ -501,6 +566,10 @@ function updateCatalogHelp() {
   } else if (state.onExtender && !swapping) {
     $('catalog-help').textContent = t('Toque para pendurar uma conta no extensor da posição ',
       'Tap a bead to add it to the dangle at position ') + (state.selected + 1) + '.';
+  } else if (isChain() && !swapping) {
+    $('catalog-help').textContent = state.insertAt != null
+      ? t('Escolha uma conta para a marca em ', 'Choose a bead for the mark at ') + positionLabel(state.insertAt) + '.'
+      : t('Toque na corrente para marcar onde inserir a próxima conta.', 'Tap the chain to mark where the next bead goes.');
   } else {
     $('catalog-help').textContent = swapping
       ? t('Escolha no catálogo a peça que vai substituir a selecionada.', 'Choose a replacement for the selected piece.')
@@ -548,9 +617,14 @@ function hitButton(hit, siblings, parent = -1) {
   const name = nameOf(model) + (model.flipped ? ' · 180°' : '');
   button.setAttribute('aria-label', t('Selecionar ', 'Select ') + label + ', ' + name);
   button.setAttribute('aria-pressed', String(state.selected === index && state.selectedChild === child));
-  button.title = name + ' · ' + widthLabel(model);
+  button.title = name + ' · ' + widthLabel(model) + (isChain() ? ' · ' + positionLabel(main.offsetMm) : '');
   // Expand across the drag direction only, keeping neighbouring targets separate.
-  const width = vertical ? Math.max(16, hit.width) : hit.width;
+  let width = vertical ? Math.max(16, hit.width) : hit.width;
+  if (isChain() && !hanging) {
+    const prev = siblings[index - 1], next = siblings[index + 1];
+    const free = Math.min(prev ? hit.x - prev.x - prev.width : Infinity, next ? next.x - hit.x - hit.width : Infinity);
+    width += Math.max(0, Math.min(16 - width, free / 2));
+  }
   const height = hanging ? hit.height : Math.max(hit.height + 6, 40);
   if (hit.sideBySide) button.style.zIndex = '1';
   button.style.left = hit.x + (hit.width - width) / 2 + 'px';
@@ -558,13 +632,15 @@ function hitButton(hit, siblings, parent = -1) {
   button.style.width = width + 'px';
   button.style.height = height + 'px';
   button.onclick = () => selectPiece(index, child);
-  if (siblings.length > 1) {
-    button.className = vertical ? 'drag-y' : 'drag-x';
+  if (siblings.length > 1 || isChain()) {
+    button.className = vertical && !isChain() ? 'drag-y' : 'drag-x';
+    if (isChain() && vertical && siblings.length > 1) button.classList.add('drag-both');
     button.onpointerdown = event => {
       if (drag || !event.isPrimary || event.button !== 0) return;
       button.setPointerCapture(event.pointerId);
       const start = vertical ? event.clientY : event.clientX;
-      drag = { pointerId: event.pointerId, start, parent, vertical, from: hit.index, hits: siblings, to: null };
+      drag = { pointerId: event.pointerId, start, parent, vertical, from: hit.index, hits: siblings,
+        startX: event.clientX, scroll: $('wire-scroll').scrollLeft, to: null };
     };
   }
   button.onkeydown = event => {
@@ -576,11 +652,11 @@ function hitButton(hit, siblings, parent = -1) {
 }
 function drawPreviews() {
   drag = null;
-  const { items, selected, selectedChild, target, neck, threadColor } = state;
+  const { items, selected, selectedChild, target, threadColor, threadType, insertAt } = state;
   const canvas = $('wire-preview');
   const board = canvas.closest('.wire-board');
   const viewport = $('wire-scroll');
-  const { mm } = strandSize(items);
+  const mm = isChain() ? chainMm() : strandSize(items).mm;
   const canZoom = mm * 3 > viewport.clientWidth;
   if (!canZoom) zoomed = false;
   $('wire-zoom-tools').hidden = !canZoom;
@@ -594,19 +670,23 @@ function drawPreviews() {
     board.style.setProperty('--stage-height', height + 'px');
   }
   board.classList.toggle('with-extenders', !!longest);
-  const hits = drawLine(canvas, items, selected, target, { threadColor, selectedChild });
+  board.classList.toggle('chain', isChain());
+  wire.tabIndex = isChain() ? 0 : -1;
+  const hits = drawLine(canvas, items, selected, target, { threadColor, selectedChild, threadType, insertAt });
+  wireLayout = hits;
   wire.classList.remove('dragging');
-  const movable = hits.length > 1 || hits.some(hit => hit.children?.length > 1);
+  const movable = (isChain() && hits.length) || hits.length > 1 || hits.some(hit => hit.children?.length > 1);
   $('wire-hint').textContent = movable ? t('Arraste para mover', 'Drag to move') : t('Vista em linha', 'Strand view');
   wire.replaceChildren();
   for (const hit of hits) wire.append(hitButton(hit, hits));
   for (const hit of hits) {
     for (const child of hit.children || []) wire.append(hitButton(child, hit.children, hit.index));
   }
-  const unit = hits.length ? hits[0].width / modelFor(items[0]).width : 4;
-  drawRuler(unit, hits.length ? hits[0].x : 0);
-  if (zoomed && hits[selected]) {
-    const center = hits[selected].x + hits[selected].width / 2;
+  const { unit, midpoint } = hits;
+  if (isChain()) drawRuler(unit, midpoint - mm * unit / 2);
+  else drawRuler(hits.length ? unit : 4, hits.length ? hits[0].x : 0);
+  if (zoomed && (hits[selected] || insertAt != null)) {
+    const center = insertAt != null ? midpoint + insertAt * unit : hits[selected].x + hits[selected].width / 2;
     if (center < viewport.scrollLeft || center > viewport.scrollLeft + viewport.clientWidth) {
       viewport.scrollLeft = center - viewport.clientWidth / 2;
     }
@@ -617,7 +697,7 @@ function renderNeck(items = state.items) {
   $('neck-front').setAttribute('aria-pressed', String(!backView));
   $('neck-back').setAttribute('aria-pressed', String(backView));
   $('neck-preview').setAttribute('aria-label', backView ? t('Colar visto de costas', 'Back of necklace') : t('Colar visto de frente', 'Front of necklace'));
-  drawNeck($('neck-preview'), items, state.target, state.neck, state.threadColor, backView, skinTone);
+  drawNeck($('neck-preview'), items, state.target, state.neck, state.threadColor, backView, skinTone, state.threadType);
 }
 function updateExtender() {
   $('extender-panel').hidden = !state.onExtender;
@@ -670,6 +750,11 @@ function updateEditor({ syncWidth = true } = {}) {
   $('edit-title').textContent = ring ? t('Editar extensor', 'Edit dangle') : t('Editar conta', 'Edit bead');
   $('editor-content').hidden = !item;
   $('editor-empty').hidden = !!item;
+  $('chain-position').hidden = !isChain() || vertical;
+  if (isChain() && item && !vertical && syncWidth) {
+    $('piece-position').max = chainMm();
+    $('piece-position').value = Math.round((item.offsetMm + chainMm() / 2) * 1000) / 1000;
+  }
   $('selected-no').hidden = !item;
   $('quick-remove').disabled = !item;
   $('quick-edit').disabled = !item;
@@ -688,7 +773,8 @@ function updateEditor({ syncWidth = true } = {}) {
       : item.flipped ? t('Voltar à posição original', 'Restore original orientation')
       : t('Virar a peça em 180°', 'Rotate the bead 180°');
   }
-  $('wire-selection').textContent = item ? nameOf(byId.get(item.modelId)) + ' · ' + (position + 1) : '';
+  $('wire-selection').textContent = item ? nameOf(byId.get(item.modelId)) + ' · ' +
+    (isChain() ? positionLabel(state.items[state.selected].offsetMm) : position + 1) : '';
   const removal = ring ? t('Remover extensor e todas as contas penduradas', 'Remove the dangle and all its beads')
     : vertical ? t('Remover conta do extensor', 'Remove bead from dangle') : t('Remover conta do fio', 'Remove bead from strand');
   for (const button of [$('quick-remove'), $('remove')]) {
@@ -768,13 +854,23 @@ function liveSetting(element, parse, current, apply) {
   element.addEventListener('blur', () => { activeEdit = null; });
 }
 function render() {
+  if (!$('library-view').hidden) return;
   if (!$('list-view').hidden) {
-    renderList(state.items, state.target, selectPiece);
+    renderList(state.items, state.target, selectPiece, state.threadType);
     $('list-thread').textContent = state.threadColor;
     $('list-thread').previousElementSibling.style.backgroundColor = state.threadColor;
     return;
   }
   if (!presetMenu.hidden) closePresets();
+  for (const option of $('thread-type').children) {
+    option.setAttribute('aria-pressed', String(option.value === state.threadType));
+  }
+  $('chain-help').hidden = !isChain();
+  if (isChain()) {
+    $('chain-help').textContent = state.insertAt == null
+      ? t('Toque na corrente para escolher onde colocar uma conta ou um extensor.', 'Tap the chain to choose where to add a bead or dangle.')
+      : positionLabel(state.insertAt) + t(' da ponta esquerda. Escolha uma conta ou toque em Extensor.', ' from the left end. Choose a bead or tap Dangle.');
+  }
   updateFinishControls();
   $('thread-color').value = state.threadColor;
   for (const preset of threadPresets) {
@@ -796,7 +892,7 @@ function render() {
   $('occupied').innerHTML = prefix + formatNumber(mm/10) + ' <small>cm</small>';
   $('balance').innerHTML = prefix + formatNumber(Math.abs(difference)/10) + ' <small>cm</small>';
   $('balance-label').textContent = difference < 0 ? t('Excedem o alvo', 'Over target')
-    : t(difference === 0 ? 'Falta no fio' : 'Faltam no fio', 'Remaining');
+    : isChain() ? t('Corrente livre', 'Free chain') : t(difference === 0 ? 'Falta no fio' : 'Faltam no fio', 'Remaining');
   const percent = Math.min(100, mm/state.target*10);
   $('length-progress').firstElementChild.style.width = percent + '%';
   $('length-progress').setAttribute('aria-valuemin','0');
@@ -824,11 +920,17 @@ function render() {
 function showView() {
   closePresets();
   const list = location.hash === '#lista';
+  const mine = location.hash === '#meus-presets';
+  const community = location.hash.split('/')[0] === '#comunidade';
+  const gallery = mine || community;
   $('list-view').hidden = !list;
-  $('bench-view').hidden = list;
-  $('nav-bench').toggleAttribute('aria-current', !list);
-  $('nav-list').toggleAttribute('aria-current', list);
-  $(list ? 'nav-list' : 'nav-bench').setAttribute('aria-current','page');
+  $('bench-view').hidden = list || gallery;
+  $('library-view').hidden = !gallery;
+  $('export-open').disabled = gallery;
+  for (const link of document.querySelectorAll('.topbar nav a')) link.removeAttribute('aria-current');
+  $(list ? 'nav-list' : mine ? 'nav-mine' : community ? 'nav-community' : 'nav-bench').setAttribute('aria-current','page');
+  library.show(mine, community);
+  if (gallery) return;
   $('page-title').innerHTML = list ? t('Lista <em>de montagem</em>', 'Assembly <em>list</em>')
     : t('Minha <em>bancada</em>', 'My <em>workbench</em>');
   $('page-subtitle').textContent = list
@@ -846,6 +948,11 @@ function reordered(from, to, parent) {
   }
   const [bead] = sequence.splice(from, 1);
   sequence.splice(to, 0, bead);
+  if (parent < 0 && isChain()) {
+    const ordered = items.map((item, i) => ({ ...item, offsetMm: state.items[i].offsetMm }));
+    fitChain(ordered, state.target);
+    return ordered;
+  }
   return items;
 }
 function move(from, to, parent) {
@@ -862,11 +969,43 @@ function moveSelected(direction) {
   const from = vertical ? state.selectedChild : state.selected;
   move(from, from + direction, vertical ? state.selected : -1);
 }
+function commitChainMove(from, items, index) {
+  if (index === from && items[index].offsetMm === state.items[from].offsetMm) return;
+  mutate(() => {
+    const editing = state.onExtender && state.selected === from;
+    state.items = items;
+    setSelection(index, -1, editing);
+  });
+}
+function dragAlongChain(event) {
+  const delta = event.clientX - drag.startX + $('wire-scroll').scrollLeft - drag.scroll;
+  const from = drag.parent < 0 ? drag.from : drag.parent;
+  const offset = Math.round((state.items[from].offsetMm + delta / wireLayout.unit) * 10) / 10;
+  const { items, index } = moveOnChain(state.items, state.target, from, offset);
+  drag.items = items;
+  drag.to = index;
+  wire.classList.add('dragging');
+  $('wire-hint').textContent = positionLabel(items[index].offsetMm);
+  const dragX = wireLayout.midpoint + offset * wireLayout.unit;
+  drawLine($('wire-preview'), items, index, state.target, { threadType: 'chain', threadColor: state.threadColor, dragX });
+  renderNeck(items);
+}
 function previewDrag(event) {
   if (drag?.pointerId !== event.pointerId) return;
   const { from, hits, start, parent, vertical } = drag;
   const pointer = vertical ? event.clientY : event.clientX;
   const delta = pointer - start;
+  if (isChain()) {
+    // Arrastar um pingente na horizontal leva a argola inteira. Na vertical
+    // continua sendo possível reordenar as contas desse extensor.
+    const dx = Math.abs(event.clientX - drag.startX);
+    const canReorder = parent >= 0 && hits.length > 1;
+    if (drag.to === null) {
+      if (Math.max(dx, canReorder ? Math.abs(delta) : 0) < 4) return;
+      drag.alongChain = !canReorder || (vertical && dx >= Math.abs(delta));
+    }
+    if (drag.alongChain) return dragAlongChain(event);
+  }
   if (drag.to === null && Math.abs(delta) < 4) return;
 
   wire.classList.add('dragging');
@@ -884,19 +1023,46 @@ function previewDrag(event) {
   const hit = hits[from];
   const lift = vertical ? { dragY: hit.centerY + delta } : { dragX: hit.x + hit.width / 2 + delta };
   if (parent >= 0) lift.selectedChild = to;
-  drawLine($('wire-preview'), drag.items, parent >= 0 ? parent : to, state.target, { threadColor: state.threadColor, ...lift });
+  drawLine($('wire-preview'), drag.items, parent >= 0 ? parent : to, state.target, {
+    threadColor: state.threadColor, threadType: state.threadType, ...lift
+  });
 }
 function cancelDrag() {
   if (drag) drawPreviews();
 }
 const wire = $('wire-pieces');
+function markChain(offset) {
+  const half = chainMm() / 2;
+  setSelection(-1);
+  state.insertAt = Math.max(-half, Math.min(half, Math.round(offset * 10) / 10));
+  activeEdit = null;
+  finishChange();
+}
+wire.onclick = $('ruler').onclick = event => {
+  if (!isChain() || event.target.closest('button') || !wireLayout?.unit) return;
+  const x = event.clientX - wire.getBoundingClientRect().left;
+  markChain((x - wireLayout.midpoint) / wireLayout.unit);
+};
+wire.onkeydown = event => {
+  if (!isChain() || event.target !== wire || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const step = event.shiftKey ? 10 : 1;
+  const origin = state.insertAt ?? state.items[state.selected]?.offsetMm ?? 0;
+  markChain(origin + (event.key === 'ArrowLeft' ? -step : step));
+};
 wire.onpointermove = previewDrag;
 wire.onpointerup = event => {
   if (drag?.pointerId !== event.pointerId) return;
   previewDrag(event);
-  const { from, to, parent } = drag;
+  const { from, to, parent, alongChain, items } = drag;
   drag = null;
   if (to === null) return; // A normal click selects the bead.
+  if (alongChain) {
+    commitChainMove(parent < 0 ? from : parent, items, to);
+    if (wire.classList.contains('dragging')) drawPreviews();
+    focusPiece();
+    return;
+  }
   if (to === from) return parent < 0 ? selectPiece(from) : selectPiece(parent, from);
   move(from, to, parent);
   focusPiece();
@@ -912,7 +1078,16 @@ function changeTarget(value) {
     return;
   }
   const target = Math.round(value * 10)/10;
-  if (target !== state.target) mutate(() => { state.target = target; });
+  if (target !== state.target) mutate(() => {
+    if (isChain()) {
+      resizeChain(state.items, state.target, target);
+      if (state.insertAt != null) {
+        const half = chainLength(state.items, target) / 2;
+        state.insertAt = Math.max(-half, Math.min(half, state.insertAt));
+      }
+    }
+    state.target = target;
+  });
 }
 let refreshSkinPicker;
 function setupTranslatedControls() {
@@ -925,9 +1100,7 @@ insertIcons();
 setupLanguage(() => {
   const scrollTop = $('tiles').scrollTop;
   const pendingWidth = $('piece-width').value;
-  clearTimeout(toastTimer);
-  $('toast').classList.remove('visible');
-  $('toast').textContent = '';
+  clearToast();
   setupTranslatedControls();
   showView();
   $('tiles').scrollTop = scrollTop;
@@ -935,12 +1108,27 @@ setupLanguage(() => {
 });
 setupTranslatedControls();
 setupPresets();
+for (const option of $('thread-type').children) {
+  option.onclick = () => {
+    if (state.threadType === option.value) return;
+    mutate(() => {
+      state.threadType = option.value;
+      if (isChain()) {
+        const changedOrder = state.items.some((item, i, items) =>
+          !Number.isFinite(item.offsetMm) || (i && item.offsetMm <= items[i - 1].offsetMm));
+        if (changedOrder) for (const item of state.items) delete item.offsetMm;
+        fitChain(state.items, state.target);
+      } else if (state.insertAt != null) setSelection(state.items.length - 1, -1, false);
+    });
+  };
+}
 $('wire-zoom').onclick = () => {
   zoomed = !zoomed;
   drawPreviews();
   if (zoomed) {
-    const button = wire.children[state.selected];
-    $('wire-scroll').scrollLeft = button.offsetLeft + (button.offsetWidth - $('wire-scroll').clientWidth) / 2;
+    const hit = wireLayout[state.selected];
+    const center = hit ? hit.x + hit.width / 2 : wireLayout.midpoint + (state.insertAt ?? 0) * wireLayout.unit;
+    $('wire-scroll').scrollLeft = center - $('wire-scroll').clientWidth / 2;
   }
 };
 for (const [id, direction] of [['pan-left', -1], ['pan-right', 1]]) {
@@ -970,7 +1158,9 @@ $('quick-flip').onclick = $('flip').onclick = () => {
   });
 };
 $('mirror').onclick = () => {
-  mutate(() => { state.items = state.items.concat(structuredClone(state.items).reverse()); });
+  mutate(() => {
+    state.items = isChain() ? mirrorChain(state.items, state.target) : state.items.concat(structuredClone(state.items).reverse());
+  });
   notify(t('Cópia espelhada adicionada ao fio.', 'Mirrored copy added to the strand.'));
 };
 $('swap').onclick = () => {
@@ -993,6 +1183,7 @@ function removePiece(index, child = -1) {
       setSelection(index, Math.min(child, item.children.length - 1));
     } else {
       state.items.splice(index, 1);
+      if (isChain()) fitChain(state.items, state.target);
       setSelection(Math.min(index, state.items.length - 1), -1, false);
     }
   });
@@ -1001,11 +1192,25 @@ function removePiece(index, child = -1) {
   if (fromWire) focusPiece();
 }
 $('quick-edit').onclick = showEditor;
+$('apply-position').onclick = () => {
+  const input = $('piece-position');
+  if (!isChain() || !input.reportValidity() || !selectedPiece()) return;
+  const offset = input.valueAsNumber - chainMm() / 2;
+  const { items, index } = moveOnChain(state.items, state.target, state.selected, offset);
+  commitChainMove(state.selected, items, index);
+  updateEditor();
+};
+$('piece-position').onkeydown = event => {
+  if (event.key === 'Enter') $('apply-position').click();
+};
 $('apply-width').onclick = () => {
   const input = $('piece-width');
   const item = selectedPiece();
   if (!input.reportValidity() || !item || item.width === input.valueAsNumber) return;
-  mutate(() => { item.width = input.valueAsNumber; });
+  mutate(() => {
+    item.width = input.valueAsNumber;
+    if (isChain() && state.selectedChild < 0) fitChain(state.items, state.target);
+  });
 };
 $('piece-width').onkeydown = event => {
   if (event.key === 'Enter') $('apply-width').click();
@@ -1034,9 +1239,10 @@ for (const preset of threadPresets) {
     mutate(() => { state.threadColor = preset.value; });
   };
 }
-$('export-open').onclick = () => openExport(state.items, state.target, state.neck, state.threadColor, backView);
-$('expand-neck').onclick = () => openNeck(state.items, state.target, state.neck, state.threadColor, backView);
+$('export-open').onclick = () => openExport(state.items, state.target, state.neck, state.threadColor, backView, state.threadType);
+$('expand-neck').onclick = () => openNeck(state.items, state.target, state.neck, state.threadColor, backView, state.threadType);
 document.addEventListener('keydown', event => {
+  if ($('preset-dialog').open || !$('library-view').hidden) return;
   if (event.key === 'Escape' && !presetMenu.hidden) { closePresets(true); return; }
   if (event.key === 'Escape' && drag) { cancelDrag(); return; }
   if (!event.target.closest('input,dialog') && !$('modal').open && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
@@ -1049,12 +1255,23 @@ let resized;
 new ResizeObserver(() => {
   cancelAnimationFrame(resized);
   resized = requestAnimationFrame(() => {
-    if ($('bench-view').hidden) return;
+    // A mudança de altura após o zoom também dispara o observador. Recriar
+    // os botões durante um arraste soltaria a captura do ponteiro.
+    if ($('bench-view').hidden || drag) return;
     drawPreviews();
     // Redimensionar a prévia não deve apagar uma medida que está sendo digitada.
     updateEditor({ syncWidth: false });
   });
 }).observe($('wire-scroll'));
 updateOriginalPreset();
+const library = setupLibrary({
+  current: () => state,
+  apply(design, name) {
+    applyPreset({ ...design, name });
+    location.hash = 'bancada';
+    window.scrollTo(0, 0);
+  },
+  changeAccount, notify
+});
 save();
 showView();

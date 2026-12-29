@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./list-extenders.css">
   <link rel="stylesheet" href="./dialog.css">
+  <link rel="stylesheet" href="./library.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -21,7 +22,9 @@
     <a class="brand" href="#bancada" aria-label="Bancada de Beads, início" data-en-label="Bancada de Beads, home"><img src="./assets/marca.svg" width="43" height="43" alt=""><span>Bancada <i>de</i> Beads</span></a>
     <nav aria-label="Navegação principal" data-en-label="Main navigation">
       <a href="#bancada" id="nav-bench" data-en="Workbench"><i data-icon="grid"></i>Bancada</a>
-      <a href="#lista" id="nav-list" data-en="Assembly list"><i data-icon="list"></i>Lista de montagem</a>
+      <a href="#lista" id="nav-list" aria-label="Lista de montagem" data-en-label="Assembly list"><i data-icon="list"></i><span data-en="List">Lista<span class="nav-wide" data-en=" of beads"> de montagem</span></span></a>
+      <a href="#meus-presets" id="nav-mine" data-en="My presets"><i data-icon="bookmark"></i>Meus presets</a>
+      <a href="#comunidade" id="nav-community" data-en="Community"><i data-icon="people"></i>Comunidade</a>
     </nav>
     <div class="header-tools">
       <span class="saved" id="saved" role="status"><i></i><span id="saved-text">Rascunho salvo</span></span>
@@ -29,6 +32,7 @@
         <button type="button" id="lang-pt" lang="pt-BR" aria-label="Português" title="Português" aria-pressed="true">PT</button>
         <button type="button" id="lang-en" lang="en" aria-label="English" title="English" aria-pressed="false">EN</button>
       </div>
+      <button type="button" id="account-open" class="small-outline"><i data-icon="person"></i><span id="account-label">Entrar</span></button>
       <button class="primary" id="export-open" aria-label="Exportar imagem" data-en-label="Export image"><i data-icon="download"></i><span data-en="Export">Exportar<span class="wide-word" data-en=" image"> imagem</span></span></button>
     </div>
   </div>
@@ -50,6 +54,14 @@
             <button id="mirror" class="text-action" title="Acrescentar uma cópia invertida da sequência" data-en-title="Append a reversed copy of the sequence" aria-label="Espelhar" data-en-label="Mirror the sequence"><i data-icon="mirror"></i><span data-en="Mirror">Espelhar</span></button>
             <div id="presets-menu" role="menu" aria-labelledby="presets-toggle" hidden></div>
           </div>
+        </div>
+        <div class="strand-options">
+          <div id="thread-type" role="group" aria-label="Tipo de fio" data-en-label="Strand type">
+            <button type="button" value="plain" aria-pressed="true" data-en="Smooth cord"><i data-icon="cord"></i>Fio liso</button>
+            <button type="button" value="chain" aria-pressed="false" data-en="Chain"><i data-icon="chain"></i>Corrente</button>
+          </div>
+          <p id="chain-help" hidden aria-live="polite"></p>
+          <button type="button" id="save-preset" class="small-outline" data-en="Save preset"><i data-icon="bookmark"></i>Salvar preset</button>
         </div>
         <div class="wire-board">
           <div class="board-legend">
@@ -150,6 +162,11 @@
             </div>
           </div>
           <p id="selected-pack" class="catalog-note" hidden></p>
+          <div class="piece-size" id="chain-position" hidden>
+            <label for="piece-position" data-en="From the left end (mm)">Da ponta esquerda (mm)</label>
+            <input type="number" id="piece-position" inputmode="decimal" min="0" step="any" required>
+            <button class="small-outline" id="apply-position" data-en="Move">Mover</button>
+          </div>
           <div class="piece-size" id="piece-size" hidden>
             <label id="size-label" for="piece-width">Largura no fio (mm)</label>
             <input type="number" id="piece-width" inputmode="decimal" min="0.1" max="100" step="0.1" required>
@@ -168,6 +185,19 @@
       </section>
     </div>
   </div>
+  <section id="library-view" class="card" aria-labelledby="library-title" hidden>
+    <div class="library-header">
+      <div class="title-group"><span class="section-icon" id="library-icon"></span><h2 id="library-title"></h2></div>
+      <div class="library-tools">
+        <button type="button" id="library-refresh" class="icon-action" title="Atualizar" data-en-title="Refresh" aria-label="Atualizar" data-en-label="Refresh"><i data-icon="refresh"></i></button>
+        <button type="button" id="library-save" class="primary" data-en="Save design"><i data-icon="plus"></i>Salvar colar atual</button>
+      </div>
+    </div>
+    <div id="library-source"></div>
+    <div id="library-message" role="status"></div>
+    <div id="library-grid"></div>
+    <button id="library-more" class="small-outline" type="button" hidden data-en="Load more">Carregar mais</button>
+  </section>
   <div id="list-view" hidden>
     <section class="card list-card">
       <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="string"></i></span><h2 data-en="Bead order">Ordem no fio</h2></div><span class="soft-badge" id="list-count"></span></div>
@@ -200,6 +230,14 @@
   <a class="privacy-link" href="./privacidade.html" target="_blank" rel="noopener" data-en="Privacy &amp; cookies">Privacidade e cookies</a>
 </footer>
 <dialog id="modal"><div class="dialog-head"><h2 id="dialog-title"></h2><button id="close-modal" class="icon-action" aria-label="Fechar" data-en-label="Close"><i data-icon="close"></i></button></div><div id="dialog-content"></div></dialog>
+<dialog id="preset-dialog" aria-labelledby="preset-title">
+  <div class="dialog-head"><h2 id="preset-title"></h2><button type="button" id="preset-close" class="icon-action" aria-label="Fechar" data-en-label="Close"><i data-icon="close"></i></button></div>
+  <form id="preset-form">
+    <div id="preset-body"></div>
+    <p id="preset-error" role="alert"></p>
+    <div id="preset-actions"></div>
+  </form>
+</dialog>
 <div id="toast" class="toast" role="status"></div>
 </body>
 </html>
