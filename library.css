@@ -146,6 +146,8 @@
 }
 .design-info { margin-top: 13px; gap: 6px; }
 .design-info h3 { font-size: 24px; letter-spacing: -.5px; line-height: 1.1; }
+.design-author { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.design-author strong { color: var(--accent); font-weight: 600; }
 .design-meta { font-size: 12px; margin: 6px 0 14px; }
 .design-actions { margin-top: auto; gap: 6px; }
 .design-actions .primary { min-height: 36px; padding: 8px 12px; font-size: 12px; }
@@ -197,6 +199,24 @@ body:has(#preset-dialog[open]) { overflow: hidden; }
 }
 #preset-body label > input:not([type=checkbox]) { margin-top: 5px; }
 #preset-body label + input { margin-top: -7px; }
+.username-field { display: grid; gap: 6px; }
+.username-field label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.username-field label span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.username-line { position: relative; }
+.username-line span {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent);
+  pointer-events: none;
+  font-size: 16px;
+}
+#preset-body .username-line input:not([type=checkbox]) { padding-left: 31px; }
+#preset-body .username-line input[aria-invalid=true] { border-color: #a1333c; }
+#preset-body .username-field p { color: var(--muted); font-size: 12px; line-height: 1.4; }
+#preset-body #username-note { color: var(--accent-dark); }
+.username-field button { justify-self: start; margin-top: 4px; }
 #preset-error:empty, #preset-actions:empty { display: none; }
 #preset-error { color: #a1333c; margin-top: 10px; font-size: 13px; }
 #preset-actions { margin-top: 19px; justify-content: flex-end; }

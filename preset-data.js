@@ -5,6 +5,15 @@ const models = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
 const maxPieces = 500;
 const maxWidth = 100;
 
+// O identificador é o mesmo com ou sem @ e independentemente da caixa.
+export function publicUsername(value) {
+  if (typeof value !== 'string') throw new Error('invalid-username');
+  const input = value.trim();
+  if (!input) return '';
+  if (!/^@?[a-z0-9][a-z0-9_]{2,23}$/i.test(input)) throw new Error('invalid-username');
+  return input.replace(/^@/, '').toLowerCase();
+}
+
 export function presetName(value) {
   if (typeof value !== 'string' || value.length > 256) throw new Error('invalid-name');
   const name = value.normalize('NFC').replace(/\s+/gu, ' ').trim();

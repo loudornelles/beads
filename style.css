@@ -80,7 +80,13 @@ h2{font-size:clamp(25px,2.05vw,33px);letter-spacing:-.95px;line-height:1.1}
 .board-legend{position:absolute;inset:10px 12px auto;display:flex;align-items:center;justify-content:space-between;z-index:2;pointer-events:none}
 #wire-scroll{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 #wire-scroll::-webkit-scrollbar{display:none}
-#wire-stage{position:relative;height:100%}
+#wire-stage {
+  --ruler-height: 20px;
+  position: relative;
+  height: 100%;
+  background: repeating-linear-gradient(#ac526a73 0 5px, transparent 5px 10px)
+    center top / 2px calc(100% - var(--ruler-height)) no-repeat;
+}
 #wire-zoom-tools{display:flex;gap:4px;pointer-events:auto;align-items:center}
 #wire-zoom-tools button{height:27px;display:grid;place-items:center;padding:0 8px;border-radius:7px;border:1px solid var(--pink-edge);background:var(--paper);color:var(--accent-dark);font-size:11px;font-weight:600}
 #wire-zoom-tools button:hover{background:var(--blush)}
@@ -372,7 +378,7 @@ h2{font-size:clamp(25px,2.05vw,33px);letter-spacing:-.95px;line-height:1.1}
   .thread-picker { flex-direction:column; gap:2px; font-size:11px; }
   .piece-tools button { flex-basis:30%; }
 }
-.ruler{position:absolute;bottom:0;left:0;right:0;height:20px;overflow:hidden;border-top:1px solid #ceb9a1;background:#f8efdfbf;font:8px/1 "Courier New",monospace;color:#8b7766}
+.ruler{position:absolute;bottom:0;left:0;right:0;height:var(--ruler-height);overflow:hidden;border-top:1px solid #ceb9a1;background:#f8efdfbf;font:8px/1 "Courier New",monospace;color:#8b7766}
 .ruler b,.ruler i{position:absolute;top:0;width:1px;height:4px;background:#baa48d}
 .ruler b{height:7px}
 .ruler span{position:absolute;top:8px;transform:translateX(-50%);white-space:nowrap}

@@ -1,5 +1,5 @@
 import { firebaseConfig } from './firebase-config.js';
-import { presetDesign, presetName } from './preset-data.js';
+import { presetDesign, presetName, publicUsername } from './preset-data.js';
 
 export const demo = ['127.0.0.1', 'localhost'].includes(location.hostname);
 export const configured = demo || !!firebaseConfig;
@@ -66,6 +66,8 @@ export async function connectPresets(onChange) {
     sdk.connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
   const collection = sdk.collection(db, 'presets');
+  const profile = uid => sdk.doc(db, 'profiles', uid);
+  const reservation = name => sdk.doc(db, 'usernames', name);
   const provider = new sdk.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   let sessionUid = null;
@@ -75,11 +77,51 @@ export async function connectPresets(onChange) {
     return uid;
   };
 
+  function readUsername(snapshot) {
+    return snapshot.exists() ? publicUsername(snapshot.data().username) : '';
+  }
+
+  // Perfil e reserva mudam juntos. A publicação também usa esta transação,
+  // para que um nome já ocupado nunca resulte num preset publicado sem querer.
+  async function updateUsername(tx, uid, { previous, value }) {
+    const next = publicUsername(value);
+    const ref = profile(uid);
+    const current = readUsername(await tx.get(ref));
+    if (current !== previous) throw new Error('username-changed');
+    if (current === next) return;
+    if (next && (await tx.get(reservation(next))).exists()) throw new Error('username-taken');
+    if (current) tx.delete(reservation(current));
+    if (next) {
+      tx.set(reservation(next), { owner: uid });
+      tx.set(ref, { username: next });
+    } else tx.delete(ref);
+  }
+
+  // Uma leitura por autor em cada página. Presets antigos e compartilhamentos
+  // sem nome continuam acessíveis mesmo que o perfil esteja indisponível.
+  async function addAuthors(records) {
+    const authors = new Map();
+    for (const record of records) {
+      if (!record.shared || authors.has(record.owner)) continue;
+      authors.set(record.owner, sdk.getDoc(profile(record.owner)).then(readUsername).catch(() => null));
+    }
+    for (const record of records) {
+      if (record.shared) record.username = await authors.get(record.owner);
+    }
+  }
+
   // As regras do Firestore verificam a autoria, os campos e a visibilidade
   // de cada gravação. O aplicativo recebe somente a configuração Web pública.
   const cloud = {
     login: () => sdk.signInWithPopup(auth, provider),
     logout: () => sdk.signOut(auth),
+    async getUsername() {
+      return readUsername(await sdk.getDoc(profile(owner())));
+    },
+    async setUsername(edit) {
+      const uid = owner();
+      await sdk.runTransaction(db, tx => updateUsername(tx, uid, edit));
+    },
     async list(community, cursor, id) {
       let snapshots;
       if (id) {
@@ -94,6 +136,7 @@ export async function connectPresets(onChange) {
         snapshots = (await sdk.getDocs(query)).docs;
       }
       const records = snapshots.map(s => decode({ ...s.data(), id: s.id, local: false })).filter(Boolean);
+      await addAuthors(records);
       return { records, skipped: records.length !== snapshots.length,
         next: snapshots.length === pageSize ? snapshots.at(-1) : null };
     },
@@ -102,7 +145,7 @@ export async function connectPresets(onChange) {
         ...encode(name, design), owner: owner(), shared: false, updatedAt: sdk.serverTimestamp()
       });
     },
-    async change(record, action, value) {
+    async change(record, action, value, usernameEdit) {
       if (record.owner !== owner() || !validId(record.id)) throw new Error('signed-out');
       const ref = sdk.doc(collection, record.id);
       // Releia antes de publicar. Uma edição em outro aparelho invalida
@@ -110,6 +153,7 @@ export async function connectPresets(onChange) {
       await sdk.runTransaction(db, async tx => {
         const current = await tx.get(ref);
         if (!current.exists() || !current.data().updatedAt.isEqual(record.updatedAt)) throw new Error('stale');
+        if (action === 'publish' && usernameEdit) await updateUsername(tx, record.owner, usernameEdit);
         if (action === 'delete') return tx.delete(ref);
         const patch = { updatedAt: sdk.serverTimestamp(), shared: action === 'publish' };
         if (action === 'rename') patch.name = presetName(value);

@@ -33,6 +33,9 @@ function preview(design) {
 }
 function errorText(error) {
   switch (error?.code || error?.message) {
+    case 'invalid-username': return t('Use de 3 a 24 caracteres e comece com uma letra ou um número. Só são aceitos a–z, 0–9 e _.', 'Use 3–24 characters and start with a letter or number. Only a–z, 0–9 and _ are allowed.');
+    case 'username-taken': return t('Esse nome de usuário já está em uso. Escolha outro.', 'That username is taken. Choose another one.');
+    case 'username-changed': return t('Seu nome mudou em outro dispositivo. Reabra esta janela para conferir.', 'Your username changed on another device. Reopen this window to check it.');
     case 'invalid-name': return t('Use um nome de até 50 caracteres, sem links, @ ou e-mails.', 'Use up to 50 characters, without links, @ or emails.');
     case 'invalid-design': return t('Monte um colar com peças do catálogo antes de salvar.', 'Add beads from the catalog before saving.');
     case 'design-too-large': return t('Use até 500 peças, com até 24 por extensor.', 'Use up to 500 pieces and 24 per dangle.');
@@ -90,23 +93,31 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
   }
-  function submit(label, run, danger = false) {
+  function submit(label, run, danger = false, container = actions) {
     const confirm = element('button', label, danger ? 'primary danger' : 'primary');
     confirm.type = 'submit';
-    actions.append(button(t('Cancelar', 'Cancel'), close), confirm);
+    if (container === actions) actions.append(button(t('Cancelar', 'Cancel'), close));
+    container.append(confirm);
     form.onsubmit = async event => {
       event.preventDefault();
-      if (busy) return;
+      if (busy || confirm.disabled) return;
       error.textContent = '';
       lock(true);
       try {
         await run();
       } catch (err) {
-        error.textContent = errorText(err);
+        if (confirm.isConnected) {
+          error.textContent = errorText(err);
+          if (['username-taken', 'invalid-username'].includes(err.message)) {
+            $('public-username')?.setAttribute('aria-invalid', 'true');
+          }
+          error.scrollIntoView({ block: 'nearest' });
+        }
       } finally {
-        lock(false);
+        if (confirm.isConnected) lock(false);
       }
     };
+    return confirm;
   }
   $('preset-close').onclick = close;
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
@@ -118,14 +129,100 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
     form.onsubmit = null;
   };
 
+  function usernameField() {
+    const box = element('div', '', 'username-field');
+    const label = element('label', t('Nome de usuário', 'Username'));
+    label.htmlFor = 'public-username';
+    label.append(element('span', t('Opcional', 'Optional')));
+    const line = element('div', '', 'username-line');
+    const prefix = element('span', '@');
+    prefix.setAttribute('aria-hidden', 'true');
+    const input = element('input');
+    input.id = label.htmlFor;
+    input.autocomplete = 'off';
+    input.autocapitalize = 'none';
+    input.spellcheck = false;
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('aria-describedby', 'username-hint username-note preset-error');
+    const hint = element('p', t('3 a 24 caracteres. Use letras sem acento, números e sublinhado (_).', '3–24 characters. Use letters (a–z), numbers and underscores (_).'));
+    hint.id = 'username-hint';
+    const note = element('p');
+    note.id = 'username-note';
+    line.append(prefix, input);
+    box.append(label, line, hint, note);
+    body.append(box);
+
+    let previous, saveName;
+    function describe() {
+      const value = input.value.trim().toLowerCase();
+      if (saveName) {
+        saveName.textContent = previous && !value ? t('Remover nome', 'Remove username') : t('Salvar nome', 'Save username');
+        saveName.disabled = value === previous;
+      }
+      if (previous && value !== previous) {
+        note.textContent = value
+          ? t('A troca vale para todos os seus presets públicos e libera o nome anterior.', 'This changes all your public presets and releases your previous username.')
+          : t('Ao salvar, você remove o nome de todos os seus presets e libera o @ para outra pessoa.', 'Saving removes the name from all your presets and releases it for someone else.');
+      } else {
+        note.textContent = value
+          ? t('Seu @ é público e aparece em todos os seus presets compartilhados.', 'Your username is public and appears on all your shared presets.')
+          : t('Deixe em branco para compartilhar sem mostrar um nome.', 'Leave blank to share without showing a name.');
+      }
+    }
+    input.oninput = () => {
+      const normalized = input.value.replace(/^@/, '').toLowerCase();
+      if (input.value !== normalized) {
+        const pos = input.selectionStart - (input.value.startsWith('@') ? 1 : 0);
+        input.value = normalized;
+        input.setSelectionRange(Math.max(0, pos), Math.max(0, pos));
+      }
+      input.removeAttribute('aria-invalid');
+      error.textContent = '';
+      describe();
+    };
+    async function load(confirm) {
+      if (box.contains(confirm)) saveName = confirm;
+      confirm.disabled = input.disabled = true;
+      input.placeholder = t('Carregando…', 'Loading…');
+      try {
+        previous = await cloud.getUsername();
+        if (!box.isConnected) return;
+        input.value = previous;
+        input.placeholder = t('seu_nome', 'your_name');
+        input.disabled = confirm.disabled = false;
+        describe();
+      } catch {
+        if (!box.isConnected) return;
+        input.placeholder = '';
+        note.textContent = t('Não foi possível carregar o nome de usuário.', 'Could not load your username.');
+        const retry = button(t('Tentar de novo', 'Try again'), () => {
+          retry.remove();
+          note.textContent = '';
+          load(confirm);
+        });
+        box.append(retry);
+      }
+    }
+    return { box, load, edit: () => ({ previous, value: input.value }) };
+  }
+
   function account(resume) {
     begin(user ? accountLabel() : t('Entrar na Bancada', 'Sign in to the workbench'));
     if (demo) addText(localNotice(), 'demo-note');
     if (user) {
       addText(user.email || user.displayName);
+      const username = usernameField();
+      const confirm = submit(t('Salvar nome', 'Save username'), async () => {
+        const edit = username.edit();
+        await cloud.setUsername(edit);
+        close();
+        notify(edit.value.trim() ? t('Nome de usuário salvo.', 'Username saved.') : t('Nome de usuário removido.', 'Username removed.'));
+        if (page) populate();
+      }, false, username.box);
+      username.load(confirm);
       addText(t('Salve o colar em Meus presets antes de sair. Ao sair, você volta ao rascunho do navegador.',
         'Save your necklace to My presets before signing out. Signing out restores your browser draft.'));
-      actions.append(button(t('Meus presets', 'My presets'), () => { close(); location.hash = 'meus-presets'; }, 'primary'));
+      actions.append(button(t('Meus presets', 'My presets'), () => { close(); location.hash = 'meus-presets'; }));
       actions.append(button(t('Sair', 'Sign out'), async () => {
         lock(true);
         try { await cloud.logout(); } catch (err) { error.textContent = errorText(err); }
@@ -220,10 +317,11 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
     body.append(preview(design));
     const input = action === 'rename' ? nameField(record.name) : null;
     if (!input) body.append(element('strong', record.name));
+    const username = action === 'publish' ? usernameField() : null;
     if (action === 'publish') {
       if (demo) addText(localNotice(), 'demo-note');
-      addText(t('Qualquer pessoa poderá ver o nome do preset e o colar, salvar uma cópia e compartilhar o link. Seu nome e e-mail do Google ficam fora da galeria. Evite dados pessoais no título.',
-        'Anyone can view the preset name and necklace, save a copy and share the link. Your Google name and email stay out of the gallery. Avoid personal details in the title.'));
+      addText(t('Qualquer pessoa poderá ver o preset, salvar uma cópia e compartilhar o link. Seu nome e e-mail do Google ficam fora da galeria.',
+        'Anyone can view the preset, save a copy and share the link. Your Google name and email stay out of the gallery.'));
     } else if (action === 'delete') {
       addText(t('Esta ação não pode ser desfeita. Cópias já salvas por outras pessoas permanecem com elas.',
         'This cannot be undone. Copies already saved by others will remain with them.'));
@@ -238,14 +336,15 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
       if (record.shared) addText(t('Ao editar, o preset voltará a ser privado.', 'Editing will make this preset private again.'));
     }
     const store = record.local ? device : cloud;
-    submit(labels[action], async () => {
-      await store.change(record, action, input ? presetName(input.value) : design);
+    const confirm = submit(labels[action], async () => {
+      await store.change(record, action, input ? presetName(input.value) : design, username?.edit());
       const success = action === 'publish' ? t('Preset compartilhado na comunidade.', 'Preset shared with the community.')
         : action === 'delete' ? t('Preset excluído.', 'Preset deleted.')
         : action === 'unpublish' ? t('O preset voltou a ser privado.', 'This preset is private again.')
         : t('Preset atualizado.', 'Preset updated.');
       saved(success, store);
     }, action === 'delete');
+    username?.load(confirm);
   }
   function manage(record) {
     begin(record.name);
@@ -296,7 +395,13 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
     }
     if (shared) controls.append(button(t('Copiar link', 'Copy link'), () => copyLink(record), 'icon-action', 'chain'));
     if (page === 'mine') controls.append(button(t('Gerenciar ', 'Manage ') + name, () => manage(record), 'icon-action', 'more'));
-    node.append(preview(design), info, element('p', meta, 'design-meta'), controls);
+    node.append(preview(design), info);
+    if (shared && record.username) {
+      const author = element('p', t('por ', 'by '), 'design-author');
+      author.append(element('strong', '@' + record.username));
+      node.append(author);
+    }
+    node.append(element('p', meta, 'design-meta'), controls);
     return node;
   }
 
