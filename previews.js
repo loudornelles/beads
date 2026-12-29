@@ -93,7 +93,7 @@ function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(unit, unit);
-  drawPin(ctx, color, model.height / 2, extender.height);
+  drawPin(ctx, color, model.height / 2, extender.height, extender.loopOnly);
   ctx.restore();
   const hits = [];
   let lifted;
@@ -103,7 +103,7 @@ function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY) {
     const cy = y + child.y * unit;
     const selected = child.index === selectedChild;
     if (selected) selectionOutline(ctx, x, cy, width, height);
-    if (selected && dragY != null) {
+    if (selected && dragY != null && !extender.loopOnly) {
       const top = y + (model.height / 2 + 3) * unit;
       const bottom = y + (extender.height - 1) * unit;
       const liftedY = Math.max(top + height / 2, Math.min(bottom - height / 2, dragY));
@@ -111,7 +111,12 @@ function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY) {
     } else {
       drawBead(ctx, child.model, child.color, x, cy, width, height);
     }
-    hits.push({ x: x - width / 2, y: cy - height / 2, width, height, index: child.index });
+    // A área encaixada continua selecionando a pérola, e a base seleciona a flor.
+    const overlap = child.overlap * unit;
+    hits.push({
+      x: x - width / 2, y: cy - height / 2 + overlap, width, height: height - overlap,
+      centerY: cy, index: child.index
+    });
   }
   lifted?.();
   return hits;

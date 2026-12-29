@@ -53,7 +53,7 @@ const emily = {
 // levemente de tom, como as flores translúcidas da referência.
 const pink = { modelId: 'pink-sphere', color: '#DB99C5' };
 const faceted = { modelId: 'aurora-glass', color: '#F0BEDC', width: 4 };
-const charm = (modelId, color) => ({ modelId: 'extender', color: silver, width: 5, children: [{ modelId, color }] });
+const charm = (modelId, color, width = 5) => ({ modelId: 'extender', color: silver, width, children: [{ modelId, color }] });
 const leaf = charm('tiny-leaf', '#BDB459');
 const fruit = extender({ modelId: 'glass-raspberry', color: '#9555A4' });
 
@@ -99,8 +99,98 @@ export const louise = {
   }
 };
 
+// Lauren. Cada intervalo soma 18 mm com três elos duplos e a argola do pingente.
+const opalCharm = (modelId, size = {}) => ({
+  modelId: 'extender', color: silver, width: 3,
+  children: [{ modelId, color: '#F8F7F5', ...size, finish: 'opal' }]
+});
+const berry = opalCharm('aurora-strawberry');
+const opalLeaf = opalCharm('iridescent-leaf');
+const laurenGap = [pair, pair, pair];
+const laurenSide = [
+  opalLeaf,
+  opalCharm('glitter-butterfly'),
+  opalLeaf,
+  opalCharm('iridescent-drop')
+].flatMap(pendant => [...laurenGap, pendant]);
+const laurenFront = [...laurenSide.slice().reverse(), berry, ...laurenSide];
+// O cristal vem logo após a gota esquerda. Só varia a corrente entre ele e o fecho.
+const laurenCrystal = opalCharm('prism-ball', { width: 4 });
+const laurenStart = [metal('clasp'), { ...ring, width: 4 }, eye, pair];
+const laurenEnd = [{ ...ring, width: 4 }, ...Array(6).fill(pair), ring];
+const laurenFixed = strandSize([...laurenStart, laurenCrystal, ...laurenGap, ...laurenFront, ...laurenEnd]).mm;
+
+const lauren = {
+  id: 'lauren',
+  name: 'Lauren',
+  threadColor: silver,
+  easeCm: 2.5,
+  previous(neck) {
+    // Reconhece as duas posições antigas do cristal somente com a paleta intacta.
+    const colors = {
+      'aurora-strawberry': '#F2ABBD', 'iridescent-leaf': '#F1C9BD',
+      'glitter-butterfly': '#DCDDE6', 'iridescent-drop': '#F6E3A3', 'prism-ball': '#E3DCD1'
+    };
+    return [true, false].map(original => {
+      const { items, target } = this.fit(neck, original);
+      const previous = items.map(item => {
+        if (!item.children) return item;
+        const { finish, ...child } = item.children[0];
+        child.color = colors[child.modelId];
+        return { ...item, children: [child] };
+      });
+      return { items: previous, target, migrationKey: original ? 'lauren' : 'lauren.opal' };
+    });
+  },
+  fit(neck, original = false) {
+    const target = neck + this.easeCm;
+    const mm = (target * 10 - laurenFixed) / 2;
+    const chain = Array(Math.floor(mm / 5)).fill(pair);
+    if (mm % 5 >= 2.5) chain.push({ ...eye, width: 2.5 });
+    const left = original
+      ? [metal('clasp'), ...Array(5).fill(pair), { ...laurenCrystal, width: 4 }, ...chain]
+      : [...laurenStart, ...chain, laurenCrystal, ...laurenGap];
+    const items = [...left, ...laurenFront, ...chain.slice().reverse(), ...laurenEnd];
+    const center = items.indexOf(berry);
+    return { items, target, center, preview: [center - 8, center + 9] };
+  }
+};
+
+// Sara. Os pingentes são montados de cima para baixo. As duas pérolas
+// externas passam pelo fio principal, logo depois do último cristal.
+const gold = '#D4A437';
+const goldPair = { ...pair, color: gold };
+const goldDangle = (...children) => ({ modelId: 'extender', color: gold, width: 4, children });
+const ivory = { ...pearl, color: '#FAEBD4' };
+const smoky = { ...rondelle, color: '#77556C', width: 4.5 };
+const saraFlower = goldDangle(ivory, { modelId: 'bell-flower', color: '#3C243A', width: 12, flipped: true });
+const saraSide = [
+  goldPair, goldPair, goldDangle(smoky, ivory),
+  goldPair, goldPair, goldDangle(ivory),
+  goldPair, goldPair, goldDangle(smoky), ivory,
+  ...Array(28).fill(goldPair)
+];
+const saraCenter = 1 + saraSide.length;
+const sara = {
+  id: 'sara',
+  name: 'Sara',
+  target: 40,
+  threadColor: gold,
+  previous() {
+    const items = this.items.slice();
+    items[this.center] = goldDangle(ivory, { modelId: 'cup-flower', color: '#3C243A', width: 12 });
+    return { items };
+  },
+  items: [
+    { modelId: 'clasp', color: gold }, ...saraSide.slice().reverse(),
+    saraFlower, ...saraSide, goldPair, { ...ring, color: gold }
+  ],
+  center: saraCenter,
+  preview: [saraCenter - 10, saraCenter + 11]
+};
+
 // A ordem desta lista define a ordem no menu. O recorte da miniatura é opcional.
-export const PRESETS = [emily, louise];
+export const PRESETS = [emily, louise, lauren, sara];
 
 // Referência para reconhecer rascunhos intactos do primeiro modelo, com cinco extensores.
 function originalEmily() {

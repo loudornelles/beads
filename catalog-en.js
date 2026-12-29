@@ -18,6 +18,7 @@ const oceanKit = 'Ocean kit with 100 resin beads in assorted shapes. Check the l
 const pieces = {
   pearl: ['Pearl', 'Ivory ABS pearls with straight holes, from 4 to 16 mm. Choose 8 mm for this design.'],
   strawberry: ['Strawberry', '10 or 15 acrylic strawberries with straight holes.'],
+  'aurora-strawberry': ['Iridescent strawberry', 'Translucent charm with gold-tone leaves. Dimensions estimated from the Lauren photo.'],
   crystal: ['Crystal', '60 faceted violet crystals, 8 mm each.'],
   spacer: ['Spacer', '100 round gold-tone spacers with white rhinestones.'],
   flower: ['Flower', '30 light pink cherry blossoms.'],

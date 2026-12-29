@@ -155,13 +155,13 @@ export const CATALOG = [
   },
   {
     id: 'iridescent-drop', name: 'Gota iridescente', shape: 'auroraDrop', family: 'Pingentes',
-    width: 8, height: 12, color: '#ADD3E4', estimated: true, anchor: 0.16,
+    width: 8, height: 12, color: '#ADD3E4', estimated: true, anchor: 0.16, eyelet: true,
     pack: '30 gotas planas com reflexos azuis e lilás',
     shopUrl: 'https://onelink.shein.com/64/6bd6nda9sm84?ismg_ol=6iGTXr2OCY5_01_KOC-C',
   },
   {
     id: 'iridescent-leaf', name: 'Folha furta-cor', shape: 'fanLeaf', family: 'Pingentes',
-    width: 12, height: 13, color: '#DDD5ED', estimated: true, anchor: 0.12,
+    width: 12, height: 13, color: '#DDD5ED', estimated: true, anchor: 0.12, eyelet: true,
     pack: '50 pingentes de folha com brilho iridescente',
     shopUrl: 'https://onelink.shein.com/64/6bd6nt2hqn17?ismg_ol=LuM4kPRwklb_01_KOC-C',
   },
@@ -276,6 +276,12 @@ export const CATALOG = [
     shopUrl: 'https://onelink.shein.com/65/6c2yj0tvcw30?ismg_ol=JXD41sQbyYy_01_KOC-C',
   },
 
+  {
+    id: 'aurora-strawberry', name: 'Morango furta-cor', shape: 'auroraStrawberry', family: 'Pingentes',
+    width: 17, height: 22, color: '#F2ABBD', estimated: true, anchor: .11, eyelet: true,
+    pack: 'Pingente translúcido com folhas douradas. Medidas estimadas pela foto da Lauren.',
+    shopUrl: 'https://onelink.shein.com/65/6cpn3ekq5wye?ismg_ol=7d3L8IighLe_01_KOC-C',
+  },
   {
     id: 'marbled-heart', name: 'Coração mesclado', shape: 'marbledHeart', family: 'Figurativas',
     width: 11, height: 10, color: '#D9497E', estimated: true,

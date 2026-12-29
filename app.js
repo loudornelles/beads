@@ -23,7 +23,7 @@ function isPreviousSample(data) {
   return data.target === 38 && data.neck === 34 && data.threadColor === DEFAULT_THREAD_COLOR
     && data.selected === 7 && data.selectedChild === -1 && data.onExtender === false
     && data.items.length === ids.length && data.items.every((item, i) =>
-      item?.modelId === ids[i] && item.color === byId.get(ids[i])?.color && item.width == null);
+      item?.modelId === ids[i] && item.color === byId.get(ids[i])?.color && item.width == null && !item.flipped);
 }
 
 function savedColor(value, fallback) {
@@ -37,6 +37,8 @@ function restorePieces(items, hanging = false) {
     if (!model || (hanging && model === EXTENDER)) continue;
     const restored = { modelId: model.id, color: savedColor(item.color, model.color) };
     if (model.estimated && numberInRange(item.width, 0.1, 100, 0)) restored.width = item.width;
+    if (item.finish === 'opal' && model !== EXTENDER) restored.finish = item.finish;
+    if (item.flipped === true && model !== EXTENDER) restored.flipped = true;
     if (model === EXTENDER) restored.children = restorePieces(item.children, true);
     result.push(restored);
   }
@@ -129,16 +131,21 @@ function fittedModel() {
 }
 function updateOriginalPreset() {
   // Só atualiza uma cópia intacta do modelo anterior. Respeita o desfazer após recarregar.
-  const model = PRESETS.find(preset => preset.previous && matchesPreset({ ...preset, ...preset.previous(state.neck) }));
-  if (!model) return;
-  const key = storageKey + '.' + model.id;
-  try {
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, '1');
-  } catch { return; }
-  remember();
-  loadPreset(presetFor(model));
-  notify(model.name + t(' atualizada. Desfazer recupera a montagem anterior.', ' updated. Undo to restore your previous design.'));
+  for (const model of PRESETS) {
+    if (!model.previous) continue;
+    const versions = [model.previous(state.neck)].flat();
+    const match = versions.find(version => matchesPreset({ ...model, ...version }));
+    if (!match) continue;
+    const key = storageKey + '.' + (match.migrationKey ?? model.id);
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch { return; }
+    remember();
+    loadPreset(presetFor(model));
+    notify(model.name + t(' atualizada. Desfazer recupera a montagem anterior.', ' updated. Undo to restore your previous design.'));
+    return;
+  }
 }
 function loadPreset(preset) {
   // Every bead, including mirrored pieces, gets its own editable copy.
@@ -414,9 +421,10 @@ function hitButton(hit, siblings, parent = -1) {
   const label = vertical
     ? t('conta ', 'bead ') + (child + 1) + t(' do extensor ', ' on dangle ') + (index + 1)
     : t('peça ', 'piece ') + (index + 1);
-  button.setAttribute('aria-label', t('Selecionar ', 'Select ') + label + ', ' + nameOf(model));
+  const name = nameOf(model) + (model.flipped ? ' · 180°' : '');
+  button.setAttribute('aria-label', t('Selecionar ', 'Select ') + label + ', ' + name);
   button.setAttribute('aria-pressed', String(state.selected === index && state.selectedChild === child));
-  button.title = nameOf(model) + ' · ' + widthLabel(model);
+  button.title = name + ' · ' + widthLabel(model);
   // Expand across the drag direction only, keeping neighbouring targets separate.
   const width = vertical ? Math.max(16, hit.width) : hit.width;
   const height = vertical ? hit.height : Math.max(hit.height + 6, 40);
@@ -505,7 +513,7 @@ function updateExtender() {
     const canvas = document.createElement('canvas');
     const model = modelFor(item);
     button.setAttribute('aria-pressed', String(state.selectedChild === i - 1));
-    button.title = i ? t('Conta ', 'Bead ') + i + ' · ' + nameOf(model)
+    button.title = i ? t('Conta ', 'Bead ') + i + ' · ' + nameOf(model) + (item.flipped ? ' · 180°' : '')
       : t('Selecionar a argola para mover ou editar o extensor', 'Select the ring to move or edit the dangle');
     button.setAttribute('aria-label', button.title);
     button.append(canvas, i ? String(i) : t('Argola', 'Ring'));
@@ -531,6 +539,14 @@ function updateEditor() {
   $('selected-no').hidden = !item;
   $('quick-remove').disabled = !item;
   $('quick-edit').disabled = !item;
+  $('flip').hidden = ring;
+  for (const button of [$('quick-flip'), $('flip')]) {
+    button.disabled = !item || ring;
+    button.setAttribute('aria-pressed', String(!!item?.flipped));
+    button.title = button.disabled ? t('Selecione uma conta para virar', 'Select a bead to flip')
+      : item.flipped ? t('Voltar à posição original', 'Restore original orientation')
+      : t('Virar a peça em 180°', 'Rotate the bead 180°');
+  }
   $('wire-selection').textContent = item ? nameOf(byId.get(item.modelId)) + ' · ' + (position + 1) : '';
   const removal = ring ? t('Remover extensor e todas as contas penduradas', 'Remove the dangle and all its beads')
     : vertical ? t('Remover conta do extensor', 'Remove bead from dangle') : t('Remover conta do fio', 'Remove bead from strand');
@@ -543,6 +559,7 @@ function updateEditor() {
   $('selected-no').textContent = (vertical ? t('Pendente ', 'Charm ') : t('Peça ', 'Piece ')) + String(position + 1).padStart(2,'0');
   $('selected-name').textContent = nameOf(model);
   $('selected-size').textContent = widthLabel(model) + (vertical ? t(' de largura', ' wide') : t(' no fio', ' on the strand'));
+  if (item.flipped) $('selected-size').textContent += t(' · Virada 180°', ' · Flipped 180°');
   $('size-label').textContent = ring ? t('Diâmetro da argola (mm)', 'Ring diameter (mm)')
     : vertical ? t('Largura da conta (mm)', 'Bead width (mm)') : t('Largura no fio (mm)', 'Width on strand (mm)');
   $('color-label').textContent = ring ? t('Cor do extensor', 'Dangle color') : t('Cor da conta', 'Bead color');
@@ -551,8 +568,8 @@ function updateEditor() {
   for (const chip of $('palette').querySelectorAll('.metal')) chip.hidden = !ring;
   $('selected-pack').hidden = !ring && !model.pack;
   $('selected-pack').textContent = ring
-    ? t('Só a argola ocupa espaço no fio. A altura inclui a alça e a ponta da haste.',
-      'Only the ring takes up space on the strand. Dangle length includes the loop and the end of the pin.')
+    ? t('Só a argola ocupa espaço no fio. A altura vai do centro da argola até a ponta do conjunto.',
+      'Only the ring takes up space on the strand. Length is measured from the center of the ring to the bottom of the dangle.')
     : packOf(model) || '';
   $('piece-size').hidden = !byId.get(item.modelId).estimated;
   $('piece-width').value = model.width;
@@ -725,7 +742,7 @@ function previewDrag(event) {
   }
   const hit = hits[from];
   const lift = vertical
-    ? { selectedChild: to, dragY: hit.y + hit.height / 2 + delta }
+    ? { selectedChild: to, dragY: hit.centerY + delta }
     : { dragX: hit.x + hit.width / 2 + delta };
   drawLine($('wire-preview'), drag.items, vertical ? parent : to, state.target, { threadColor: state.threadColor, ...lift });
 }
@@ -800,6 +817,15 @@ $('new-wire').onclick = () => {
   notify(t('Fio vazio. Desfazer recupera a montagem anterior.', 'Strand cleared. Undo to restore your previous design.'));
 };
 $('undo').onclick = undo;
+$('quick-flip').onclick = $('flip').onclick = () => {
+  const item = selectedPiece();
+  if (!item || item.children) return;
+  mutate(() => {
+    // A orientação original não precisa de uma chave extra no rascunho.
+    if (item.flipped) delete item.flipped;
+    else item.flipped = true;
+  });
+};
 $('mirror').onclick = () => {
   mutate(() => { state.items = state.items.concat(structuredClone(state.items).reverse()); });
   notify(t('Cópia espelhada adicionada ao fio.', 'Mirrored copy added to the strand.'));

@@ -4,12 +4,24 @@ export { CATALOG };
 
 const models = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
 
-// A measured piece retains its own size through moves, mirroring and draft reloads.
+// Tamanho, acabamento e orientação pertencem à peça, nunca ao modelo do catálogo.
 export function modelFor(item) {
   const model = models.get(item.modelId);
-  if (!model || !model.estimated || !Number.isFinite(item.width) || item.width <= 0) return model;
-  const height = model.height * item.width / model.width;
-  return { ...model, width: item.width, height, estimated: false };
+  if (!model) return;
+  const measured = model.estimated && Number.isFinite(item.width) && item.width > 0;
+  if (!measured && item.finish !== 'opal' && item.flipped !== true) return model;
+  const piece = { ...model };
+  if (measured) {
+    piece.width = item.width;
+    piece.height = model.height * item.width / model.width;
+    piece.estimated = false;
+  }
+  if (item.finish === 'opal') piece.finish = item.finish;
+  if (item.flipped === true) {
+    piece.flipped = true;
+    if (model.anchor != null) piece.anchor = 1 - model.anchor;
+  }
+  return piece;
 }
 
 export function widthLabel(model) {
@@ -29,23 +41,39 @@ export function strandSize(items) {
 }
 
 // Vertical distances in mm from the centre of the ring. The pin has a
-// 3 mm loop above the beads and a 1 mm stop below them.
+// 3 mm loop above the beads and a 1 mm stop below them. A single upright
+// charm with its own eyelet hangs directly from the loop, without a pin.
 export function extenderLayout(item) {
   if (item?.modelId !== EXTENDER.id) return;
   const ring = modelFor(item);
   let y = ring.height / 2 + 3;
   let width = Math.max(ring.width, 2.6);
   const children = [];
+  // Um pingente invertido precisa da haste, pois o olhal passa a ficar embaixo.
+  const single = item.children?.length === 1 ? modelFor(item.children[0]) : null;
+  const loopOnly = !!single?.eyelet && !single.flipped;
   for (const [index, child] of (item.children || []).entries()) {
-    const model = modelFor(child);
+    const model = single ?? modelFor(child);
     if (!model) continue;
-    // On a pin the star stays upright, but its bore runs vertically.
-    const pendant = model.shape === 'glassStar' ? { ...model, shape: 'pendantStar' } : model;
-    children.push({ index, model: pendant, color: child.color || model.color, y: y + model.height / 2 });
-    y += model.height;
-    width = Math.max(width, model.width);
+    if (loopOnly) y -= model.height * model.anchor;
+    // On a pin the star's bore runs vertically.
+    let pendant = model;
+    let overlap = 0;
+    const above = children.at(-1)?.model;
+    if (model.shape === 'glassStar') {
+      pendant = { ...model, shape: 'pendantStar' };
+    } else if (model.shape === 'rondelle') {
+      pendant = { ...model, shape: 'pendantRondelle', width: model.height, height: model.width };
+    } else if (model.shape === 'bellFlower' && model.flipped && (above?.shape ?? above?.id) === 'pearl') {
+      // A borda das pétalas encobre a base da pérola, sem deformar as duas peças.
+      overlap = Math.min(above.height * .43, pendant.height * .3);
+      y -= overlap;
+    }
+    children.push({ index, model: pendant, color: child.color || model.color, y: y + pendant.height / 2, overlap });
+    y += pendant.height;
+    width = Math.max(width, pendant.width);
   }
-  return { children, width, height: y + 1 };
+  return { children, width, loopOnly, height: y + (loopOnly ? 0 : 1) };
 }
 
 export function extenderHeight(item) {
@@ -163,6 +191,60 @@ function strawberry(ctx, color) {
     leaf, '#617848', .85);
   shape(ctx, 'M-2 -32 Q2 -35 4 -45 Q6 -50 9 -46 Q9 -36 3 -31Z', '#698151');
   shape(ctx, 'M-29 -27 Q-12 -34 -1 -32 M-14 -22 L-1 -32 M3 -32 Q17 -29 24 -27', null, '#a6b887', 1.3);
+}
+
+// O vidro muda de cor com a paleta, mas as ferragens e as sementes ficam douradas.
+function auroraStrawberry(ctx, color, opal) {
+  const gold = '#D59A41';
+  const edge = '#67401E';
+  const finish = linear(ctx, -9, -40, 6, -16, [
+    [0, '#875123'], [.18, '#FFD97A'], [.33, '#FFF6C5'], [.44, gold],
+    [.64, '#74411D'], [.77, '#FFE695'], [.94, '#AF6828'], [1, '#FFE499'],
+  ]);
+  const loop = new Path2D();
+  loop.ellipse(0, -39, 9.2, 7.8, 0, 0, Math.PI * 2);
+  shape(ctx, loop, null, edge, 6.4);
+  shape(ctx, loop, null, finish, 4.4);
+  shape(ctx, 'M-8 -42 Q-5 -47 1 -46', null, '#FFFAD8', 1.5);
+
+  const body = shape(ctx, 'M0 -29 C-35 -31 -47 -14 -38 9 C-31 26 -11 47 0 48 C11 47 31 26 38 9 C47 -14 35 -31 0 -29Z',
+    opal ? opalGlass(ctx, color) : linear(ctx, -38, -7, 38, 15, [
+      [0, mix(color, dark, .52)], [.1, mix(color, '#ACE7F8', .65)],
+      [.24, mix(color, white, .67)], [.38, color], [.51, mix(color, '#FFDC73', .72)],
+      [.63, mix(color, '#FF80C7', .64)], [.79, mix(color, '#ACA5F2', .7)],
+      [.89, mix(color, '#B8F5F1', .68)], [1, mix(color, dark, .55)],
+    ]), mix(color, edge, .63), 1.7);
+  ctx.save();
+  ctx.clip(body);
+  shape(ctx, body, radial(ctx, -8, 3, 6, -5, 5, 42, [
+    [0, '#FFFFFF00'], [.57, '#FFFFFF18'], [.8, opal ? '#73619626' : '#73345148'],
+    [.92, '#FFF7BE8C'], [1, '#462A4A85']
+  ]));
+  shape(ctx, 'M-38 -8 L-24 12 L-4 43 L-29 23Z M-20 -24 L-7 12 L14 4Z M10 40 L21 10 L39 1Z', '#FFF4');
+  shape(ctx, 'M-33 13 L-7 26 L-1 44Z M17 -12 L39 -8 L23 7Z', '#AB76AF44');
+  for (const [y, xs] of [[-11, [-25,-8,11,27]], [1, [-32,-16,1,19,33]],
+    [13, [-25,-8,9,25]], [24, [-15,1,16]], [34, [-5,6]]]) {
+    for (const x of xs) {
+      const tilt = -x * .015;
+      ellipse(ctx, x, y, 2.2, 2.65, '#783D36AF', tilt);
+      ellipse(ctx, x, y - .4, 1.65, 2, gold, tilt);
+      ellipse(ctx, x - .55, y - 1.1, 1, .86, '#FFFFDF');
+    }
+  }
+  glaze(ctx, -23, -6, 12, 17, .82, .52);
+  shape(ctx, 'M-35 0 Q-35 -12 -23 -16 Q-31 -9 -31 -2Z M8 39 Q27 19 34 8 Q30 25 8 39Z', '#FFFCEFDE');
+  ctx.restore();
+
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    shape(ctx, 'M0 -31 C19 -36 42 -29 47 -15 Q49 -7 42 -10 Q28 -23 9 -21Z', finish, edge, 1.4);
+    shape(ctx, 'M0 -32 Q25 -32 33 -16 Q35 -9 24 -12 Q9 -15 0 -27Z', finish, edge, 1.4);
+    shape(ctx, 'M5 -31 Q21 -30 27 -21 M31 -27 L40 -21', null, '#FFF6C2', 1.9);
+    ctx.restore();
+  }
+  shape(ctx, 'M0 -32 C-12 -27 -12 -12 -3 -10 Q0 -8 4 -12 Q14 -23 0 -32Z', finish, edge, 1.6);
+  shape(ctx, 'M-3 -27 Q-8 -21 -5 -16', null, '#FFF7C3', 2);
 }
 
 function crystal(ctx, color) {
@@ -299,7 +381,19 @@ function seed(ctx, color) {
   glaze(ctx, 18, 31, 16, 5, .55, -.45);
 }
 
-function glass(ctx, color) {
+// Reflexos sobre a cor da própria peça. As facetas e ferragens são desenhadas por cima.
+function opalGlass(ctx, color) {
+  return linear(ctx, -40, -18, 40, 20, [
+    [0, mix(color, '#74769F', .34)], [.12, mix(color, '#A4DCEC', .7)],
+    [.25, mix(color, white, .85)], [.36, color], [.46, mix(color, '#FFE79E', .52)],
+    [.57, mix(color, '#FFACD1', .56)], [.7, mix(color, '#B7AEFF', .56)],
+    [.82, mix(color, '#9DEFE8', .55)], [.91, mix(color, white, .8)],
+    [1, mix(color, '#9085CE', .34)]
+  ]);
+}
+
+function glass(ctx, color, opal = false) {
+  if (opal) return opalGlass(ctx, color);
   return linear(ctx, -32, -36, 30, 42, [
     [0, mix(color, dark, .28)], [.14, mix(color, white, .66)], [.39, color],
     [.57, mix(color, '#eceaff', .64)], [.8, mix(color, '#ffd8b5', .35)], [1, mix(color, dark, .44)],
@@ -417,9 +511,9 @@ function glassHeart(ctx, color) {
   ellipse(ctx, -34, -10, 2, 5, white, .18);
 }
 
-function prismBall(ctx, color) {
+function prismBall(ctx, color, opal) {
   const outline = 'M-46 -11 L-33 -33 L-10 -46 L13 -46 L35 -32 L47 -10 L46 14 L32 34 L9 47 L-13 46 L-35 32 L-47 10Z';
-  shape(ctx, outline, glass(ctx, color), mix(color, dark, .55), 2);
+  shape(ctx, outline, glass(ctx, color, opal), mix(color, dark, .55), 2);
   // Broad facets keep the warm and cool flashes legible on the smaller crystals.
   const facets = [
     ['M-46 -11 L-33 -33 L-13 -24 L-26 -3Z', '#8074bd', .64],
@@ -437,7 +531,9 @@ function prismBall(ctx, color) {
     ['M-26 -3 L-13 -24 L13 -21 L25 1Z', '#fff88d', .72],
     ['M-26 -3 L25 1 L10 23 L-15 19Z', dark, .36],
   ];
-  for (const [face, tint, light] of facets) shape(ctx, face, mix(color, tint, light), '#fff7', 1);
+  for (const [face, tint, light] of facets) {
+    shape(ctx, face, mix(color, tint, opal ? light * .54 : light), '#fff7', 1);
+  }
   glaze(ctx, -23, -27, 17, 11, .76, -.65);
   shape(ctx, 'M-36 -21 L-28 -32 L-19 -27 L-32 -17Z M11 41 L12 27 L19 30Z', '#fffd');
 }
@@ -505,15 +601,15 @@ function cutCrystal(ctx, color, rondelle = false) {
   ctx.restore();
 }
 
-function butterfly(ctx, color) {
+function butterfly(ctx, color, opal) {
   for (const side of [-1,1]) {
     ctx.save();
     ctx.scale(side,1);
     shape(ctx, 'M0 3 C1 -26 22 -54 39 -43 Q55 -18 34 1 C54 19 42 48 25 44 Q5 39 0 3Z',
-      glass(ctx, color), mix(color, dark, .29), 1.6);
+      glass(ctx, color, opal), mix(color, dark, .29), 1.6);
     shape(ctx, 'M0 3 L21 -31 L34 -35 L39 -18 L31 0 L15 5Z M7 6 L34 4 L34 23 L25 37Z',
-      '#fffa', '#fff9', 1.2);
-    shape(ctx, 'M0 3 L31 0 L36 -23Z M7 6 L13 31 L25 37Z', mix(color, dark, .16));
+      opal ? '#fff5' : '#fffa', '#fff9', 1.2);
+    shape(ctx, 'M0 3 L31 0 L36 -23Z M7 6 L13 31 L25 37Z', opal ? '#9BA9E056' : mix(color, dark, .16));
     for (let i = 0; i < 22; i++) {
       const x = 14 + Math.sin(i * 5) * 9 + (i % 5) * 3;
       const y = (i * 11 % 51) - 26;
@@ -543,19 +639,19 @@ function raspberry(ctx, color) {
     glass(ctx, '#688948'), '#526b3d', 1.2);
 }
 
-function auroraDrop(ctx, color) {
+function auroraDrop(ctx, color, opal) {
   const outline = 'M-9 -41 Q0 -53 10 -41 C26 -21 48 -5 46 16 C43 55 -36 61 -46 18 C-51 -4 -26 -23 -9 -41Z';
-  shape(ctx, outline, glass(ctx,color), mix(color, dark, .32), 1.3);
-  shape(ctx, 'M-38 22 Q-1 52 35 7 Q45 32 4 41 Q-22 43 -38 22Z', '#fff3caaf');
+  shape(ctx, outline, glass(ctx,color,opal), mix(color, dark, .32), 1.3);
+  shape(ctx, 'M-38 22 Q-1 52 35 7 Q45 32 4 41 Q-22 43 -38 22Z', opal ? '#FFFAF3AC' : '#fff3caaf');
   shape(ctx, 'M-36 12 Q-25 -21 -4 -24 Q-21 -5 -22 20Z', '#f1ffffb8');
   glaze(ctx, 28, 7, 7, 24, .85, -.48);
   eyelet(ctx,-34,color);
 }
 
-function fanLeaf(ctx, color) {
-  const rim = mix(color,'#967887',.42);
+function fanLeaf(ctx, color, opal) {
+  const rim = mix(color,opal ? '#70638C' : '#967887',.42);
   shape(ctx,'M-10 -43 Q0 -51 9 -44 Q19 -28 39 -13 Q54 -1 41 13 Q43 28 29 31 Q21 46 6 42 Q-10 52 -24 37 Q-41 36 -40 21 Q-54 10 -43 -7 Q-16 -27 -10 -43Z',
-    glass(ctx,color),rim,1.5);
+    glass(ctx,color,opal),rim,1.5);
   for (let i = -3; i <= 3; i++) {
     const x = i * 13;
     const y = 40 - i * i * 3;
@@ -787,17 +883,21 @@ function clasp(ctx, color) {
 }
 
 // Coordinates here are in mm, relative to the ring centre.
-export function drawPin(ctx, color, radius, height) {
+export function drawPin(ctx, color, radius, height, loopOnly = false) {
   const finish = linear(ctx, -1, 0, 1, 0, [
     [0, mix(color, dark, .5)], [.38, mix(color, white, .8)], [.61, color], [1, mix(color, dark, .55)]
   ]);
   const eye = new Path2D();
-  eye.ellipse(0, radius + .95, .93, 1.62, .15, 0, Math.PI * 2);
-  eye.moveTo(0, radius + 2.57);
-  eye.lineTo(0, height - .5);
+  if (loopOnly) {
+    eye.ellipse(0, radius + 1.2, .93, 1.9, .15, 0, Math.PI * 2);
+  } else {
+    eye.ellipse(0, radius + .95, .93, 1.62, .15, 0, Math.PI * 2);
+    eye.moveTo(0, radius + 2.57);
+    eye.lineTo(0, height - .5);
+  }
   shape(ctx, eye, null, mix(color, dark, .64), .73);
   shape(ctx, eye, null, finish, .42);
-  ellipse(ctx, 0, height - .5, 1.04, .5, finish);
+  if (!loopOnly) ellipse(ctx, 0, height - .5, 1.04, .5, finish);
 }
 
 function glassClover(ctx, color) {
@@ -1102,15 +1202,20 @@ const painters = {
   shell, starfish, seahorse, mermaidTail, seaTurtle, conch,
   bellFlower, tinyLeaf, glassSphere, glassHeart, prismBall, linkPair, clasp,
   auroraDrop, fanLeaf, filigree, ricePearl, apple, lemon, goldFlakes, eyePins, jumpRings, extender,
-  pearl, strawberry, crystal, spacer, heart, cube, drop, seed,
-  facetedDrop, leaf, blossom, butterfly, raspberry,
+  pearl, strawberry, auroraStrawberry, crystal, spacer, heart, cube, drop, seed,
+  facetedDrop, leaf, butterfly, raspberry,
+  blossom: (ctx, color) => blossom(ctx, color),
   floralSpacer: (ctx, color) => blossom(ctx, color, true),
   glassStar: (ctx, color) => star(ctx, color, 'glass'),
   pendantStar: (ctx, color) => star(ctx, color, 'pendant'),
   acrylicStar: (ctx, color) => star(ctx, color, 'acrylic'),
   steelStar: (ctx, color) => star(ctx, color, 'steel'),
-  berryCut: cutCrystal,
+  berryCut: (ctx, color) => cutCrystal(ctx, color),
   rondelle: (ctx, color) => cutCrystal(ctx, color, true),
+  pendantRondelle: (ctx, color) => {
+    ctx.rotate(Math.PI / 2);
+    cutCrystal(ctx, color, true);
+  },
   flower: (ctx, color) => flower(ctx, color, false),
   daisy: (ctx, color) => flower(ctx, color, true),
   round: (ctx, color) => round(ctx, color, false),
@@ -1121,7 +1226,7 @@ const sprites = new Map();
 
 function beadSprite(model, color) {
   const drawing = model.shape || model.id;
-  const key = drawing + color;
+  const key = drawing + color + (model.finish ?? '');
   if (sprites.has(key)) return sprites.get(key);
   const tile = document.createElement('canvas');
   tile.width = tile.height = 200;
@@ -1130,7 +1235,7 @@ function beadSprite(model, color) {
   ctx.scale(2, 2);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  (painters[drawing] || painters.round)(ctx, color);
+  (painters[drawing] || painters.round)(ctx, color, model.finish === 'opal');
   // Limit memory use while dragging through a continuous color picker.
   if (sprites.size >= 96) sprites.delete(sprites.keys().next().value);
   sprites.set(key, tile);
@@ -1143,7 +1248,7 @@ export function drawBead(ctx, model, color, x, y, width, height, angle = 0) {
   const tile = beadSprite(model, color || model.color);
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(angle);
+  ctx.rotate(model.flipped ? angle + Math.PI : angle);
   ctx.drawImage(tile, -width / 2, -height / 2, width, height);
   ctx.restore();
 }

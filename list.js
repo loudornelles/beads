@@ -33,16 +33,18 @@ export function renderList(items, targetCm, onSelect) {
     if (!model) return;
     count += 1;
     const color = (item.color || model.color).toUpperCase();
-    const key = [model.id, model.width, color].join('|');
-    const group = groups.get(key);
-    if (group) {
-      group.quantity += 1;
-      if (model.estimated) group.model = model;
-    }
-    else groups.set(key, { model, color, quantity: 1 });
+    const key = [model.id, model.width, color, model.finish].join('|');
+    // A orientação muda a montagem, mas a conta comprada é a mesma.
+    const group = groups.get(key) ?? { model, color, quantity: 0, flipped: 0 };
+    group.quantity += 1;
+    if (item.flipped) group.flipped += 1;
+    if (model.estimated) group.model = model;
+    groups.set(key, group);
 
     const chip = makeElement('button', 'sequence-chip');
-    const detail = nameOf(model) + ', ' + widthLabel(model) + t(', cor ', ', color ') + color;
+    if (item.flipped) chip.classList.add('flipped');
+    const detail = nameOf(model) + ', ' + widthLabel(model) + t(', cor ', ', color ') + color
+      + (item.flipped ? t(', virada 180°', ', flipped 180°') : '');
     chip.type = 'button';
     chip.title = detail;
     chip.setAttribute('aria-label', t('Editar ', 'Edit ') + label + ', ' + detail);
@@ -82,13 +84,17 @@ export function renderList(items, targetCm, onSelect) {
 
   let hasShopLinks = false;
   let hasEstimates = false;
-  for (const { model, color, quantity } of groups.values()) {
+  for (const { model, color, quantity, flipped } of groups.values()) {
     if (model.estimated) hasEstimates = true;
     const row = document.createElement('tr');
     const modelCell = document.createElement('td');
     const modelLabel = makeElement('span', 'material-model');
     modelLabel.append(thumbnail('material-bead', model, color), nameOf(model));
     modelCell.append(modelLabel);
+    if (flipped) {
+      const note = t(flipped === 1 ? '1 virada' : flipped + ' viradas', flipped + ' flipped');
+      modelCell.append(makeElement('small', 'material-flipped', note + ' 180°'));
+    }
     if (model.shopUrl) {
       hasShopLinks = true;
       modelCell.append(shopLink(model, model.listUrl || model.shopUrl));
@@ -98,6 +104,10 @@ export function renderList(items, targetCm, onSelect) {
     const colorLabel = makeElement('span', 'material-color');
     const dot = makeElement('i', 'color-dot');
     dot.style.backgroundColor = color;
+    if (model.finish === 'opal') {
+      dot.style.backgroundImage = 'linear-gradient(125deg, #A4DCECB3, #FFFFFFD9, #FFACD18F, #B7AEFF8F, #9DEFE88C)';
+      colorLabel.title = t('Acabamento furta-cor', 'Iridescent finish');
+    }
     dot.setAttribute('aria-hidden', 'true');
     colorLabel.append(dot, color);
     colorCell.append(colorLabel);
