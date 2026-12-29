@@ -87,6 +87,7 @@
               <button type="button" value="#B6BCC5" data-en="Silver">Prata</button>
               <button type="button" value="#D4A437" data-en="Gold">Dourado</button>
             </div>
+            <button type="button" class="small-outline apply-finish" id="apply-thread-color" data-en="Apply to strand, metals and accessories">Aplicar ao fio, metais e acessórios</button>
           </div>
           <div class="piece-tools">
             <span id="wire-selection" aria-live="polite"></span>
@@ -118,7 +119,13 @@
     </div>
     <div class="column col-right">
       <section class="card neck-card" aria-labelledby="neck-title">
-        <div class="card-heading"><div class="title-group"><span class="section-icon"><i data-icon="neck"></i></span><h2 id="neck-title" data-en="Neck preview">Prévia no pescoço</h2></div><button class="icon-action" id="expand-neck" aria-label="Ampliar prévia no pescoço" data-en-label="Enlarge the neck preview" title="Ampliar prévia" data-en-title="Enlarge preview"><i data-icon="expand"></i></button></div>
+        <div class="card-heading">
+          <div class="title-group"><span class="section-icon"><i data-icon="neck"></i></span><h2 id="neck-title" data-en="Neck preview">Prévia no pescoço</h2></div>
+          <div class="actions">
+            <div id="skin-tones" class="skin-picker"></div>
+            <button class="icon-action" id="expand-neck" aria-label="Ampliar prévia no pescoço" data-en-label="Enlarge the neck preview" title="Ampliar prévia" data-en-title="Enlarge preview"><i data-icon="expand"></i></button>
+          </div>
+        </div>
         <div class="neck-stage">
           <canvas id="neck-preview" aria-label="Colar visto de frente"></canvas>
           <div class="neck-views" role="group" aria-label="Vista do colar" data-en-label="Necklace view">
@@ -150,6 +157,7 @@
           </div>
           <div class="color-heading"><span id="color-label">Cor da conta</span><span id="color-code"></span></div>
           <div class="palette" id="palette"></div>
+          <button type="button" class="small-outline apply-finish" id="apply-piece-color" hidden data-en="Apply to strand, metals and accessories">Aplicar ao fio, metais e acessórios</button>
           <div class="edit-tools">
             <div class="move-controls"><span data-en="Move">Mover</span><button id="left" aria-label="Mover conta para a esquerda"><i data-icon="left"></i></button><button id="right" aria-label="Mover conta para a direita"><i data-icon="right"></i></button></div>
             <button class="small-outline flip-piece" id="flip" data-en="Flip 180°" aria-pressed="false"><i data-icon="flip"></i>Virar 180°</button>

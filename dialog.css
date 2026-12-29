@@ -19,6 +19,7 @@ body:has(#modal[open]) { overflow: hidden; }
 .dialog-head { margin-bottom: 17px; }
 .dialog-head h2 { margin: 0; font: 500 32px/1.15 var(--serif, Georgia, serif); }
 #close-modal { flex-shrink: 0; }
+.image-toolbar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .image-views {
   display: inline-flex;
   gap: 3px;
@@ -57,10 +58,19 @@ body:has(#modal[open]) { overflow: hidden; }
 .image-download[aria-disabled="true"] { opacity: .6; }
 .image-status { margin: 0; color: #815565; font-size: 12px; }
 .image-status:not(:empty) { margin-top: 10px; }
+@media (min-width: 581px) and (max-height: 900px) {
+  #modal[data-image-mode] { padding: 17px; }
+  .dialog-head { margin-bottom: 10px; }
+  .image-preview { margin: 10px 0; }
+  /* Leave enough height for the controls around the 4:3 illustration. */
+  #modal[data-image-mode="expanded"]:has(.skin-picker:not([hidden])) {
+    width: min(800px, 100% - 16px, max(560px, (100dvh - 230px) * 4 / 3 + 38px));
+  }
+}
 @media (max-width: 580px) {
   #modal { padding: 17px; border-radius: 16px; }
-  .image-views { display:flex; }
-  .image-views button { flex:1; padding:0 3px; font-size:12px; }
+  .image-views { display:flex; flex:1; }
+  .image-views button { flex:1 1 auto; padding:0 3px; font-size:12px; }
   .dialog-head h2 { font-size: 28px; }
   .image-actions { flex-wrap: wrap; }
 }

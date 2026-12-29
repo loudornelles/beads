@@ -1,5 +1,6 @@
 import { extenderHeight, strandSize } from './beads.js';
 import { drawLine, drawNeck } from './previews.js';
+import { setupSkinPicker, skinTone } from './skin.js';
 import { formatNumber, t } from './i18n.js';
 
 const cm = value => formatNumber(value) + ' cm';
@@ -59,7 +60,7 @@ function picture(items, targetCm, neckCm, view, threadColor) {
   const stage = document.createElement('canvas');
   stage.width = w - 104;
   stage.height = h - 288;
-  if (neckView) drawNeck(stage, items, targetCm, neckCm, threadColor, view === 'back');
+  if (neckView) drawNeck(stage, items, targetCm, neckCm, threadColor, view === 'back', skinTone);
   else drawLine(stage, items, -1, targetCm, { exporting: true, threadColor });
   ctx.save();
   ctx.beginPath();
@@ -80,7 +81,9 @@ function picture(items, targetCm, neckCm, view, threadColor) {
     [t('Total de peças', 'Total pieces'), String(count)],
   ];
   if (neckView) measures.push([t('Pescoço', 'Neck circumference'), cm(neckCm)]);
-  const colWidth = (w - 104) / measures.length;
+  // Reserve the right corner of the PNG footer, clear of the necklace.
+  const watermarkWidth = 240;
+  const colWidth = (w - 104 - watermarkWidth) / measures.length;
   measures.forEach(([label, value], i) => {
     const x = 54 + i * colWidth;
     ctx.font = '24px system-ui, sans-serif';
@@ -90,6 +93,10 @@ function picture(items, targetCm, neckCm, view, threadColor) {
     ctx.fillStyle = '#563e39';
     ctx.fillText(value, x, h - 48);
   });
+  ctx.font = '500 32px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(145, 72, 88, .8)';
+  ctx.textAlign = 'right';
+  ctx.fillText('@loudornelles', w - 52, h - 48, watermarkWidth);
   return canvas;
 }
 
@@ -98,10 +105,13 @@ function open(items, targetCm, neckCm, expanded, threadColor, backView) {
   modal.dataset.imageMode = expanded ? 'expanded' : 'export';
   modalTitle.textContent = expanded ? t('Prévia ampliada', 'Enlarged preview') : t('Exportar imagem', 'Export image');
   modal.setAttribute('aria-labelledby', 'dialog-title');
-  content.innerHTML = `<div class="image-views" role="group" aria-label="${t('Vista da imagem', 'Image view')}">
-      <button type="button" data-view="line">${t('Fio em linha', 'Strand view')}</button>
-      <button type="button" data-view="neck">${t('Frente', 'Front')}</button>
-      <button type="button" data-view="back">${t('Costas', 'Back')}</button>
+  content.innerHTML = `<div class="image-toolbar">
+      <div class="image-views" role="group" aria-label="${t('Vista da imagem', 'Image view')}">
+        <button type="button" data-view="line">${t('Fio em linha', 'Strand view')}</button>
+        <button type="button" data-view="neck">${t('Frente', 'Front')}</button>
+        <button type="button" data-view="back">${t('Costas', 'Back')}</button>
+      </div>
+      <div id="image-skin-tones" class="skin-picker"></div>
     </div>
     <div class="image-preview"></div>
     <div class="image-actions"><span class="image-dimensions"></span><a class="primary image-download" aria-disabled="true">${downloadIcon} ${t('Baixar PNG', 'Download PNG')}</a></div>
@@ -113,9 +123,13 @@ function open(items, targetCm, neckCm, expanded, threadColor, backView) {
   const status = content.querySelector('.image-status');
   const filenames = { line: t('em-linha', 'strand'), neck: t('no-pescoco', 'front'), back: t('de-costas', 'back') };
   let current;
+  const picker = content.querySelector('.skin-picker');
+  setupSkinPicker(picker);
+  picker.addEventListener('skintonechange', () => render(current));
   function render(view) {
     const token = ++generation;
     current = view;
+    picker.hidden = view === 'line';
     status.textContent = '';
     for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
     const canvas = picture(items, targetCm, neckCm, view, threadColor);
@@ -124,7 +138,7 @@ function open(items, targetCm, neckCm, expanded, threadColor, backView) {
       display = document.createElement('canvas');
       display.width = 1280;
       display.height = view !== 'line' ? 960 : lineHeight(items, 410);
-      if (view !== 'line') drawNeck(display, items, targetCm, neckCm, threadColor, view === 'back');
+      if (view !== 'line') drawNeck(display, items, targetCm, neckCm, threadColor, view === 'back', skinTone);
       else drawLine(display, items, -1, targetCm, { exporting: true, threadColor });
     }
     display.setAttribute('role', 'img');

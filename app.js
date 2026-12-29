@@ -1,8 +1,9 @@
-import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight } from './beads.js';
+import { CATALOG, modelFor, renderSwatch, strandSize, widthLabel, extenderHeight, sharedLeafRing } from './beads.js';
 import { ACCESSORIES, EXTENDER } from './catalogo.js';
 import { PRESETS, STARTER } from './modelos.js';
 import { shopLink } from './shop.js';
 import { DEFAULT_THREAD_COLOR, drawLine, drawNeck } from './previews.js';
+import { setupSkinPicker, skinTone } from './skin.js';
 import { icon, insertIcons } from './icons.js';
 import { renderList } from './list.js';
 import { openExport, openNeck } from './export.js';
@@ -13,9 +14,11 @@ const $ = id => document.getElementById(id);
 const threadPresets = document.querySelectorAll('.thread-presets button');
 const byId = new Map([...CATALOG, EXTENDER].map(model => [model.id, model]));
 const catalogItems = [...CATALOG, ...ACCESSORIES];
+const finishTiles = new Map();
 const storageKey = 'bancada-de-beads.rascunho.v1';
 const quantity = n => n + (n === 1 ? t(' conta', ' bead') : t(' contas', ' beads'));
-const piece = model => ({ modelId: model.id, color: model.color.toUpperCase() });
+const isMetal = model => model?.family === 'Metálicas' || model?.metallic === true;
+const piece = model => ({ modelId: model.id, color: catalogColor(model) });
 
 // A versão anterior salvava o exemplo automaticamente, mesmo sem nenhuma edição.
 function isPreviousSample(data) {
@@ -28,6 +31,33 @@ function isPreviousSample(data) {
 
 function savedColor(value, fallback) {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : fallback;
+}
+// As ferragens do catálogo não ocupam o fio. Suas cores pertencem ao rascunho.
+function finishSettings(data = {}) {
+  return {
+    metalColor: savedColor(data.metalColor, null),
+    accessoryColors: Object.fromEntries(ACCESSORIES.map(model =>
+      [model.id, savedColor(data.accessoryColors?.[model.id], model.color)]))
+  };
+}
+function catalogColor(model) {
+  if (isMetal(model) && state.metalColor) return state.metalColor;
+  return state.accessoryColors[model.id] ?? model.color.toUpperCase();
+}
+// A versão antiga guardava as duas folhinhas como uma única peça de 10 mm.
+// Expanda apenas essa peça, inclusive em montagens personalizadas.
+function splitLegacyLeaves(items, selected) {
+  if (!Array.isArray(items)) return selected;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item?.modelId !== 'twin-leaves') continue;
+    const leaf = { ...item, modelId: 'tiny-leaf' };
+    if (leaf.color === '#CCD672') leaf.color = '#CAD467';
+    if (Number.isFinite(leaf.width)) leaf.width = Math.max(.1, leaf.width / 2);
+    items.splice(i, 1, leaf, { ...leaf });
+    if (selected > i) selected++;
+  }
+  return selected;
 }
 function restorePieces(items, hanging = false) {
   if (!Array.isArray(items)) return [];
@@ -48,6 +78,11 @@ function readDraft() {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey));
     if (data && Array.isArray(data.items) && !isPreviousSample(data)) {
+      data.selected = splitLegacyLeaves(data.items, data.selected);
+      data.items.forEach((item, index) => {
+        const child = splitLegacyLeaves(item?.children, data.selectedChild);
+        if (index === data.selected) data.selectedChild = child;
+      });
       const items = restorePieces(data.items);
       const selected = Math.min(items.length - 1, Math.max(0, Number.isInteger(data.selected) ? data.selected : 0));
       const children = items[selected]?.children;
@@ -55,14 +90,14 @@ function readDraft() {
       return {
         items, selected, selectedChild, onExtender: !!children && (selectedChild >= 0 || data.onExtender === true),
         target: numberInRange(data.target, 15, 150, 38), neck: numberInRange(data.neck, 25, 60, 34),
-        threadColor: savedColor(data.threadColor, DEFAULT_THREAD_COLOR)
+        threadColor: savedColor(data.threadColor, DEFAULT_THREAD_COLOR), ...finishSettings(data)
       };
     }
   } catch { /* A fresh draft also works with browser storage disabled. */ }
   const items = restorePieces(STARTER.items);
   return {
     items, selected: Math.min(STARTER.selected, items.length - 1), selectedChild: -1, onExtender: false,
-    target: STARTER.target, neck: 34, threadColor: STARTER.threadColor
+    target: STARTER.target, neck: 34, threadColor: STARTER.threadColor, ...finishSettings()
   };
 }
 function numberInRange(n, min, max, fallback) {
@@ -164,7 +199,10 @@ function applyPreset(model) {
   const preset = presetFor(model);
   backView = false;
   zoomed = false;
-  mutate(() => loadPreset(preset));
+  mutate(() => {
+    Object.assign(state, finishSettings());
+    loadPreset(preset);
+  });
   notify(t('Modelo ' + preset.name + ' aplicado. Desfazer recupera a montagem anterior.',
     preset.name + ' preset applied. Undo to restore your previous design.'));
 }
@@ -256,6 +294,46 @@ function selectedPiece() {
   const main = state.items[state.selected];
   return state.selectedChild < 0 ? main : main.children[state.selectedChild];
 }
+function metalPieces() {
+  return state.items.flatMap(item => [item, ...(item.children || [])])
+    .filter(item => isMetal(byId.get(item.modelId)));
+}
+function applyFinish(color) {
+  const metals = metalPieces();
+  mutate(() => {
+    state.threadColor = color;
+    state.metalColor = color;
+    for (const item of metals) item.color = color;
+    for (const model of ACCESSORIES) state.accessoryColors[model.id] = color;
+  });
+  notify(t('Cor aplicada ao fio, aos metais e aos acessórios.', 'Color applied to the strand, metals and accessories.'));
+}
+function updateFinishControls() {
+  const common = state.threadColor === state.metalColor
+    && metalPieces().every(item => item.color === state.metalColor)
+    && ACCESSORIES.every(model => state.accessoryColors[model.id] === state.metalColor);
+  function syncButton(button, color) {
+    button.style.setProperty('--finish', color);
+    button.disabled = common;
+  }
+  syncButton($('apply-thread-color'), state.threadColor);
+  const selected = selectedPiece();
+  const fromPiece = $('apply-piece-color');
+  fromPiece.hidden = !isMetal(byId.get(selected?.modelId));
+  if (!fromPiece.hidden) syncButton(fromPiece, selected.color);
+  // Atualize as amostras sem recriar o seletor de cor que está em uso.
+  for (const [model, tile] of finishTiles) {
+    const color = catalogColor(model);
+    if (tile.color !== color) {
+      renderSwatch(tile.canvas, model, color);
+      tile.color = color;
+    }
+    if (tile.input) {
+      if (tile.input.value.toUpperCase() !== color) tile.input.value = color;
+      syncButton(tile.apply, color);
+    }
+  }
+}
 function duplicateSelected() {
   const item = selectedPiece();
   if (!item) return;
@@ -268,6 +346,7 @@ function duplicateSelected() {
     else setSelection(next, -1, state.onExtender);
   });
   notify(item.children ? t('Extensor duplicado.', 'Dangle duplicated.')
+    : vertical && sharedLeafRing(state.items[state.selected]) ? t('Duas folhinhas na mesma argola.', 'Two leaves on the same ring.')
     : vertical ? t('Conta duplicada logo abaixo.', 'Bead duplicated directly below.')
     : t('Conta duplicada à direita.', 'Bead duplicated to the right.'));
 }
@@ -298,7 +377,7 @@ function addExtender() {
   if (family === 'Acessórios') $('filters').firstElementChild.click();
   mutate(() => {
     const index = state.selected + 1;
-    const color = state.threadColor === DEFAULT_THREAD_COLOR ? EXTENDER.color : state.threadColor;
+    const color = state.metalColor ?? (state.threadColor === DEFAULT_THREAD_COLOR ? EXTENDER.color : state.threadColor);
     state.items.splice(index, 0, { modelId: EXTENDER.id, color, children: [] });
     setSelection(index);
   });
@@ -329,6 +408,28 @@ function addModel(model) {
     : hanging ? t('no extensor', 'added to dangle') : t('adicionada ao fio', 'added to strand');
   notify(nameOf(model) + ' · ' + action);
 }
+function setupAccessory(card, tile, model) {
+  const picker = document.createElement('span');
+  picker.className = 'accessory-picker';
+  picker.innerHTML = '<input type="color">' + t('Cor', 'Color') + icon('pipette');
+  const input = picker.querySelector('input');
+  input.dataset.accessory = model.id;
+  input.setAttribute('aria-label', t('Cor do acessório', 'Accessory color') + ' · ' + nameOf(model));
+  input.value = catalogColor(model);
+  liveSetting(input, value => value.toUpperCase(), () => state.accessoryColors[model.id],
+    value => { state.accessoryColors[model.id] = value; });
+  tile.append(picker);
+  const apply = document.createElement('button');
+  apply.type = 'button';
+  apply.className = 'small-outline apply-finish';
+  apply.dataset.applyAccessory = model.id;
+  apply.textContent = t('Aplicar a todos', 'Apply to all');
+  apply.title = t('Aplicar ao fio, metais e acessórios', 'Apply to strand, metals and accessories');
+  apply.setAttribute('aria-label', apply.title + ' · ' + nameOf(model));
+  apply.onclick = () => applyFinish(state.accessoryColors[model.id]);
+  card.append(apply);
+  return { input, apply };
+}
 function drawCatalog() {
   const visible = catalogItems.filter(model => {
     if (family === 'SHEIN') return model.shopUrl;
@@ -337,13 +438,14 @@ function drawCatalog() {
   $('model-count').textContent = visible.length + (visible.length === 1 ? ' item' : t(' itens', ' items'));
   $('catalog-note').hidden = !visible.some(model => model.shopUrl);
   $('size-note').hidden = !visible.some(model => model.estimated);
+  finishTiles.clear();
   $('tiles').replaceChildren();
   $('tiles').scrollTop = 0;
   for (const model of visible) {
     const canAdd = byId.has(model.id);
     const card = document.createElement('div');
     card.className = 'catalog-item';
-    const tile = document.createElement(canAdd ? 'button' : 'div');
+    const tile = document.createElement(canAdd ? 'button' : 'label');
     tile.className = 'tile';
     tile.dataset.model = model.id;
     const name = document.createElement('strong');
@@ -363,10 +465,16 @@ function drawCatalog() {
       tile.addEventListener('click', () => addModel(model));
     }
     card.append(tile);
+    const color = catalogColor(model);
+    if (!canAdd || isMetal(model)) {
+      const controls = canAdd ? {} : setupAccessory(card, tile, model);
+      finishTiles.set(model, { canvas, color, ...controls });
+    }
     if (model.shopUrl) card.append(shopLink(model));
     $('tiles').append(card);
-    renderSwatch(canvas, model);
+    renderSwatch(canvas, model, color);
   }
+  updateFinishControls();
 }
 function setupCatalog() {
   $('filters').replaceChildren();
@@ -388,8 +496,8 @@ function updateCatalogHelp() {
   $('catalog-finish').hidden = !state.onExtender;
   $('catalog').classList.toggle('hanging', state.onExtender);
   if (family === 'Acessórios') {
-    $('catalog-help').textContent = t('As ferragens são materiais de montagem e não entram no comprimento do fio.',
-      'These findings are assembly supplies and do not count toward the strand length.');
+    $('catalog-help').textContent = t('As ferragens não ocupam o fio. “Aplicar a todos” usa a cor escolhida no fio, nos metais e nos acessórios.',
+      'Findings take up no strand length. “Apply to all” uses the chosen color for the strand, metals and accessories.');
   } else if (state.onExtender && !swapping) {
     $('catalog-help').textContent = t('Toque para pendurar uma conta no extensor da posição ',
       'Tap a bead to add it to the dangle at position ') + (state.selected + 1) + '.';
@@ -425,15 +533,16 @@ function drawRuler(unit, zero) {
   }
 }
 function hitButton(hit, siblings, parent = -1) {
-  const vertical = parent >= 0;
-  const index = vertical ? parent : hit.index;
-  const child = vertical ? hit.index : -1;
+  const hanging = parent >= 0;
+  const vertical = hanging && !hit.sideBySide;
+  const index = hanging ? parent : hit.index;
+  const child = hanging ? hit.index : -1;
   const main = state.items[index];
-  const model = modelFor(vertical ? main.children[child] : main);
+  const model = modelFor(hanging ? main.children[child] : main);
   const button = document.createElement('button');
   button.dataset.index = index;
-  if (vertical) button.dataset.child = child;
-  const label = vertical
+  if (hanging) button.dataset.child = child;
+  const label = hanging
     ? t('conta ', 'bead ') + (child + 1) + t(' do extensor ', ' on dangle ') + (index + 1)
     : t('peça ', 'piece ') + (index + 1);
   const name = nameOf(model) + (model.flipped ? ' · 180°' : '');
@@ -442,7 +551,8 @@ function hitButton(hit, siblings, parent = -1) {
   button.title = name + ' · ' + widthLabel(model);
   // Expand across the drag direction only, keeping neighbouring targets separate.
   const width = vertical ? Math.max(16, hit.width) : hit.width;
-  const height = vertical ? hit.height : Math.max(hit.height + 6, 40);
+  const height = hanging ? hit.height : Math.max(hit.height + 6, 40);
+  if (hit.sideBySide) button.style.zIndex = '1';
   button.style.left = hit.x + (hit.width - width) / 2 + 'px';
   button.style.top = hit.y + (hit.height - height) / 2 + 'px';
   button.style.width = width + 'px';
@@ -454,7 +564,7 @@ function hitButton(hit, siblings, parent = -1) {
       if (drag || !event.isPrimary || event.button !== 0) return;
       button.setPointerCapture(event.pointerId);
       const start = vertical ? event.clientY : event.clientX;
-      drag = { pointerId: event.pointerId, start, parent, from: hit.index, hits: siblings, to: null };
+      drag = { pointerId: event.pointerId, start, parent, vertical, from: hit.index, hits: siblings, to: null };
     };
   }
   button.onkeydown = event => {
@@ -507,21 +617,29 @@ function renderNeck(items = state.items) {
   $('neck-front').setAttribute('aria-pressed', String(!backView));
   $('neck-back').setAttribute('aria-pressed', String(backView));
   $('neck-preview').setAttribute('aria-label', backView ? t('Colar visto de costas', 'Back of necklace') : t('Colar visto de frente', 'Front of necklace'));
-  drawNeck($('neck-preview'), items, state.target, state.neck, state.threadColor, backView);
+  drawNeck($('neck-preview'), items, state.target, state.neck, state.threadColor, backView, skinTone);
 }
 function updateExtender() {
   $('extender-panel').hidden = !state.onExtender;
   if (!state.onExtender) return;
   const ring = state.items[state.selected];
   const count = ring.children.length;
+  const shared = sharedLeafRing(ring);
+  const height = Math.round(extenderHeight(ring) * 10) / 10;
   $('extender-title').textContent = t('Extensor na posição ', 'Dangle at position ') + (state.selected + 1)
-    + ' · ≈ ' + formatNumber(extenderHeight(ring)) + t(' mm de altura', ' mm long');
-  $('extender-help').textContent = count > 1
+    + ' · ≈ ' + formatNumber(height) + t(' mm de altura', ' mm long');
+  $('extender-help').textContent = shared
+    ? t('Duas folhinhas na mesma argola. Selecione cada uma para editar ou arraste para trocar de lado.',
+      'Two leaves share this ring. Select either leaf to edit it or drag it to swap sides.')
+    : count > 1
     ? t('Arraste a argola para mover o conjunto ou as contas para mudar a ordem na vertical.',
       'Drag the ring to move the whole dangle, or drag beads up and down to reorder them.')
     : t('Pendure contas pelo catálogo. Para mover o conjunto, arraste a argola no fio.',
       'Add beads from the catalog. Drag the ring along the strand to move the dangle.');
   const track = $('extender-pieces');
+  track.setAttribute('aria-label', shared
+    ? t('Argola e folhas da esquerda para a direita', 'Ring and leaves from left to right')
+    : t('Argola e contas de cima para baixo', 'Ring and beads from top to bottom'));
   track.replaceChildren();
   [ring, ...ring.children].forEach((item, i) => {
     const button = document.createElement('button');
@@ -548,6 +666,7 @@ function updateEditor({ syncWidth = true } = {}) {
   const ring = !!item?.children;
   const position = vertical ? state.selectedChild : state.selected;
   const sequence = vertical ? state.items[state.selected].children : state.items;
+  const stacked = vertical && !sharedLeafRing(state.items[state.selected]);
   $('edit-title').textContent = ring ? t('Editar extensor', 'Edit dangle') : t('Editar conta', 'Edit bead');
   $('editor-content').hidden = !item;
   $('editor-empty').hidden = !!item;
@@ -557,7 +676,7 @@ function updateEditor({ syncWidth = true } = {}) {
   for (const button of [$('quick-duplicate'), $('duplicate')]) {
     button.disabled = !item;
     button.title = ring ? t('Duplicar o extensor com todas as contas', 'Duplicate the dangle and its beads')
-      : vertical ? t('Duplicar a conta logo abaixo', 'Duplicate the bead directly below')
+      : vertical ? t('Duplicar a conta no extensor', 'Duplicate the bead on the dangle')
       : t('Duplicar a conta à direita', 'Duplicate the bead to the right');
     button.setAttribute('aria-label', button.title);
   }
@@ -586,8 +705,8 @@ function updateEditor({ syncWidth = true } = {}) {
     : vertical ? t('Largura da conta (mm)', 'Bead width (mm)') : t('Largura no fio (mm)', 'Width on strand (mm)');
   $('color-label').textContent = ring ? t('Cor do extensor', 'Dangle color') : t('Cor da conta', 'Bead color');
   $('swap').hidden = ring;
-  $('editor').classList.toggle('vertical', vertical);
-  for (const chip of $('palette').querySelectorAll('.metal')) chip.hidden = !ring;
+  $('editor').classList.toggle('vertical', stacked);
+  for (const chip of $('palette').querySelectorAll('.metal')) chip.hidden = !isMetal(model);
   $('selected-pack').hidden = !ring && !model.pack;
   $('selected-pack').textContent = ring
     ? t('Só a argola ocupa espaço no fio. A altura vai do centro da argola até a ponta do conjunto.',
@@ -601,8 +720,8 @@ function updateEditor({ syncWidth = true } = {}) {
   $('free-color').value = item.color;
   $('left').disabled = position === 0;
   $('right').disabled = position === sequence.length - 1;
-  $('left').setAttribute('aria-label', vertical ? t('Mover conta para cima', 'Move bead up') : t('Mover peça para a esquerda', 'Move piece left'));
-  $('right').setAttribute('aria-label', vertical ? t('Mover conta para baixo', 'Move bead down') : t('Mover peça para a direita', 'Move piece right'));
+  $('left').setAttribute('aria-label', stacked ? t('Mover conta para cima', 'Move bead up') : t('Mover peça para a esquerda', 'Move piece left'));
+  $('right').setAttribute('aria-label', stacked ? t('Mover conta para baixo', 'Move bead down') : t('Mover peça para a direita', 'Move piece right'));
   $('swap').innerHTML = icon(swapping ? 'close' : 'swap') + (swapping ? t('Cancelar', 'Cancel') : t('Trocar', 'Replace'));
   $('swap').setAttribute('aria-pressed', String(swapping));
 }
@@ -617,7 +736,7 @@ function setupPalette() {
     if (metals.some(([value]) => value === color)) btn.classList.add('metal');
     btn.dataset.color = color;
     btn.style.setProperty('--chip', color);
-    btn.title = btn.classList.contains('metal') ? name + t(' do extensor', ' dangle') : name;
+    btn.title = btn.classList.contains('metal') ? name + t(' · Metal', ' · Metallic') : name;
     btn.setAttribute('aria-label', t('Cor ', 'Color ') + btn.title);
     btn.onclick = () => {
       if (selectedPiece().color !== color) mutate(() => { selectedPiece().color = color; });
@@ -656,6 +775,7 @@ function render() {
     return;
   }
   if (!presetMenu.hidden) closePresets();
+  updateFinishControls();
   $('thread-color').value = state.threadColor;
   for (const preset of threadPresets) {
     preset.setAttribute('aria-pressed', String(preset.value === state.threadColor));
@@ -744,8 +864,7 @@ function moveSelected(direction) {
 }
 function previewDrag(event) {
   if (drag?.pointerId !== event.pointerId) return;
-  const { from, hits, start, parent } = drag;
-  const vertical = parent >= 0;
+  const { from, hits, start, parent, vertical } = drag;
   const pointer = vertical ? event.clientY : event.clientX;
   const delta = pointer - start;
   if (drag.to === null && Math.abs(delta) < 4) return;
@@ -763,10 +882,9 @@ function previewDrag(event) {
     renderNeck(drag.items);
   }
   const hit = hits[from];
-  const lift = vertical
-    ? { selectedChild: to, dragY: hit.centerY + delta }
-    : { dragX: hit.x + hit.width / 2 + delta };
-  drawLine($('wire-preview'), drag.items, vertical ? parent : to, state.target, { threadColor: state.threadColor, ...lift });
+  const lift = vertical ? { dragY: hit.centerY + delta } : { dragX: hit.x + hit.width / 2 + delta };
+  if (parent >= 0) lift.selectedChild = to;
+  drawLine($('wire-preview'), drag.items, parent >= 0 ? parent : to, state.target, { threadColor: state.threadColor, ...lift });
 }
 function cancelDrag() {
   if (drag) drawPreviews();
@@ -796,9 +914,11 @@ function changeTarget(value) {
   const target = Math.round(value * 10)/10;
   if (target !== state.target) mutate(() => { state.target = target; });
 }
+let refreshSkinPicker;
 function setupTranslatedControls() {
   setupCatalog();
   setupPalette();
+  refreshSkinPicker = setupSkinPicker($('skin-tones'));
   updateSavedLabel();
 }
 insertIcons();
@@ -900,7 +1020,13 @@ $('target').onkeydown = event => { if (event.key === 'Enter') $('target').blur()
 liveSetting($('neck'), Number, () => state.neck, resizeNeck);
 $('neck-front').onclick = () => { backView = false; renderNeck(); };
 $('neck-back').onclick = () => { backView = true; renderNeck(); };
+document.addEventListener('skintonechange', event => {
+  if (event.target !== $('skin-tones')) refreshSkinPicker();
+  renderNeck();
+});
 liveSetting($('thread-color'), value => value.toUpperCase(), () => state.threadColor, value => { state.threadColor = value; });
+$('apply-thread-color').onclick = () => applyFinish(state.threadColor);
+$('apply-piece-color').onclick = () => applyFinish(selectedPiece().color);
 for (const preset of threadPresets) {
   preset.style.setProperty('--swatch', preset.value);
   preset.onclick = () => {

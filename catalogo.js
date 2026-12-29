@@ -1,5 +1,10 @@
 const glassStarUrl = 'https://onelink.shein.com/64/6bd6jwzb6wea?ismg_ol=AtCvvhKujEu_01_KOC-C';
 const jumpRingsUrl = 'https://onelink.shein.com/64/6bd6soo9hif1?ismg_ol=0M0MtMDp1Ty_01_KOC-C';
+const marciaCharms = {
+  family: 'Pingentes', estimated: true, anchor: .1, eyelet: true,
+  pack: 'O coração floral, a folha com dourado e a rosa com dourado da Márcia estão no mesmo anúncio.',
+  shopUrl: 'https://onelink.shein.com/65/6cppyc0rawwv?ismg_ol=FIeCRklrTG3_01_KOC-C',
+};
 const oceanKit = {
   family: 'Oceano',
   estimated: true,
@@ -8,7 +13,7 @@ const oceanKit = {
 };
 
 // A argola ocupa uma posição no fio. As contas da haste ficam em children.
-export const EXTENDER = { id: 'extender', name: 'Extensor', width: 6, height: 6, color: '#B6BCC5', estimated: true };
+export const EXTENDER = { id: 'extender', name: 'Extensor', width: 6, height: 6, color: '#B6BCC5', estimated: true, metallic: true };
 
 // Se dois links levam ao mesmo anúncio, shopUrl vai no catálogo e listUrl na lista de montagem.
 // Modelos disponíveis na bancada. Cada id identifica uma peça nos rascunhos.
@@ -214,7 +219,7 @@ export const CATALOG = [
     shopUrl: 'https://onelink.shein.com/64/6bd6rbcgy5gf?ismg_ol=21Nt6vg5LUA_01_KOC-C',
   },
   {
-    id: 'steel-star', name: 'Estrela de aço', shape: 'steelStar', family: 'Pingentes',
+    id: 'steel-star', name: 'Estrela de aço', shape: 'steelStar', family: 'Pingentes', metallic: true,
     width: 8, height: 10, color: '#B9BBC1', estimated: true, anchor: 0.11,
     pack: '60 pingentes de estrela de aço inox',
     shopUrl: 'https://onelink.shein.com/64/6bd6rr4pulbn?ismg_ol=JuBsDMPYHfB_01_KOC-C',
@@ -362,22 +367,12 @@ export const CATALOG = [
   { ...oceanKit, id: 'conch', name: 'Búzio',
     width: 11, height: 18, color: '#DCBCD7', anchor: 0.18 },
   // Pingentes da Márcia. Medidas estimadas pela foto, ajustáveis no editor.
-  {
-    id: 'floral-heart', name: 'Coração floral', shape: 'floralHeart', family: 'Pingentes',
-    width: 19, height: 19, color: '#A8C5B2', estimated: true, anchor: .1, eyelet: true,
-  },
-  {
-    id: 'gilded-leaf', name: 'Folha com dourado', shape: 'gildedLeaf', family: 'Pingentes',
-    width: 13, height: 11, color: '#EDDB93', estimated: true, anchor: .1, eyelet: true,
-  },
-  {
-    id: 'gilded-rose', name: 'Rosa com dourado', shape: 'gildedRose', family: 'Pingentes',
-    width: 10, height: 10, color: '#ADCBBA', estimated: true, anchor: .1, eyelet: true,
-  },
-  {
-    id: 'twin-leaves', name: 'Folhinhas duplas', shape: 'twinLeaves', family: 'Pingentes',
-    width: 10, height: 8, color: '#CCD672', estimated: true, anchor: .1, eyelet: true,
-  },
+  { ...marciaCharms, id: 'floral-heart', name: 'Coração floral', shape: 'floralHeart',
+    width: 19, height: 19, color: '#A8C5B2' },
+  { ...marciaCharms, id: 'gilded-leaf', name: 'Folha com dourado', shape: 'gildedLeaf',
+    width: 13, height: 11, color: '#EDDB93' },
+  { ...marciaCharms, id: 'gilded-rose', name: 'Rosa com dourado', shape: 'gildedRose',
+    width: 10, height: 10, color: '#ADCBBA' },
 ];
 
 // As ferragens são materiais de montagem. Não ocupam posições na sequência.

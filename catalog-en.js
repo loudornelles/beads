@@ -13,16 +13,16 @@ const families = {
 
 const glassStar = ['Glass star', '50 glass stars in 8 or 10 mm.'];
 const oceanKit = 'Ocean kit with 100 resin beads in assorted shapes. Check the listing for the mix of shapes included.';
+const marciaCharms = 'The floral heart, gold-trimmed leaf and rose from Márcia share the same listing.';
 
 // Cada id de catalogo.js corresponde a [nome, descrição do pacote].
 const pieces = {
   pearl: ['Pearl', 'Ivory ABS pearls with straight holes, from 4 to 16 mm. Choose 8 mm for this design.'],
   strawberry: ['Strawberry', '10 or 15 acrylic strawberries with straight holes.'],
   'aurora-strawberry': ['Iridescent strawberry', 'Translucent charm with gold-tone leaves. Dimensions estimated from the Lauren photo.'],
-  'floral-heart': ['Floral heart'],
-  'gilded-leaf': ['Gold-trimmed leaf'],
-  'gilded-rose': ['Gold-trimmed rose'],
-  'twin-leaves': ['Twin leaves'],
+  'floral-heart': ['Floral heart', marciaCharms],
+  'gilded-leaf': ['Gold-trimmed leaf', marciaCharms],
+  'gilded-rose': ['Gold-trimmed rose', marciaCharms],
   crystal: ['Crystal', '60 faceted violet crystals, 8 mm each.'],
   spacer: ['Spacer', '100 round gold-tone spacers with white rhinestones.'],
   flower: ['Flower', '30 light pink cherry blossoms.'],

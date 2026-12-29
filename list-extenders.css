@@ -38,6 +38,16 @@
 .extender-stack .sequence-number {
   color: var(--accent);
 }
+.shared-ring { text-align: center; }
+.shared-ring > .sequence-chip { margin: auto; }
+.shared-ring .extender-stack { display: flex; gap: 4px; justify-content: center; }
+.shared-ring .extender-stack li::before {
+  height: 11px;
+  transform: skewX(-55deg) translateX(14px);
+}
+.shared-ring .extender-stack li + li::before {
+  transform: skewX(55deg) translateX(-14px);
+}
 .extender-caption {
   display: block;
   margin-top: 5px;

@@ -2,6 +2,7 @@ import { drawBead, drawPin, extenderLayout, modelFor } from './beads.js';
 
 const PI = Math.PI;
 export const DEFAULT_THREAD_COLOR = '#978362';
+export const DEFAULT_SKIN_TONE = '#f8e2d1';
 
 function resolvePieces(items) {
   return items.flatMap((item, index) => {
@@ -88,7 +89,7 @@ function selectionOutline(ctx, x, y, width, height, angle = 0) {
 }
 
 // Pin and beads stay vertical even where the necklace slopes on the neck.
-function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY) {
+function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY, dragX) {
   const { extender, model, color } = piece;
   ctx.save();
   ctx.translate(x, y);
@@ -100,21 +101,29 @@ function drawExtender(ctx, piece, x, y, unit, selectedChild = -1, dragY) {
   for (const child of extender.children) {
     const width = child.model.width * unit;
     const height = child.model.height * unit;
+    const cx = x + (child.x ?? 0) * unit;
     const cy = y + child.y * unit;
     const selected = child.index === selectedChild;
-    if (selected) selectionOutline(ctx, x, cy, width, height);
-    if (selected && dragY != null && !extender.loopOnly) {
+    if (selected) selectionOutline(ctx, cx, cy, width, height, child.angle);
+    if (selected && dragX != null && extender.sideBySide) {
+      const range = extender.width * unit / 2;
+      const liftedX = Math.max(x - range, Math.min(x + range, dragX));
+      lifted = () => drawBead(ctx, child.model, child.color, liftedX, cy, width, height, child.angle);
+    } else if (selected && dragY != null && !extender.loopOnly) {
       const top = y + (model.height / 2 + 3) * unit;
       const bottom = y + (extender.height - 1) * unit;
       const liftedY = Math.max(top + height / 2, Math.min(bottom - height / 2, dragY));
       lifted = () => drawBead(ctx, child.model, child.color, x, liftedY, width, height);
     } else {
-      drawBead(ctx, child.model, child.color, x, cy, width, height);
+      drawBead(ctx, child.model, child.color, cx, cy, width, height, child.angle);
     }
     // A área encaixada continua selecionando a pérola, e a base seleciona a flor.
     const overlap = child.overlap * unit;
+    // A linha central divide os alvos das folhas, inclusive no fio sem zoom.
+    const half = extender.sideBySide ? Math.abs(cx - x) + width / 2 : width;
     hits.push({
-      x: x - width / 2, y: cy - height / 2 + overlap, width, height: height - overlap,
+      x: extender.sideBySide ? (child.index ? x : x - half) : cx - width / 2,
+      y: cy - height / 2 + overlap, width: half, height: height - overlap, sideBySide: extender.sideBySide,
       centerY: cy, index: child.index
     });
   }
@@ -179,7 +188,7 @@ export function drawLine(canvas, items, selectedIndex, targetCm, {
     if (mainSelected) selectionOutline(ctx, x, y, beadWidth, beadHeight, angle);
     function paint(cx, cy) {
       drawBead(ctx, model, color, cx, cy, beadWidth, beadHeight, angle);
-      if (extender) hit.children = drawExtender(ctx, piece, cx, cy, unit, selected ? selectedChild : -1, dragY);
+      if (extender) hit.children = drawExtender(ctx, piece, cx, cy, unit, selected ? selectedChild : -1, dragY, dragX);
     }
     if (mainSelected && dragX != null) {
       // Keep the dashed outline at the drop position and paint the moving bead on top.
@@ -261,11 +270,29 @@ function paperTexture(ctx, width, height) {
   ctx.fillRect(0, 0, width, height);
 }
 
-function drawNape(ctx, r) {
+// Map each pencil stroke and wash relative to the original skin colour.
+// Soften shadows in deep tones and leave room for reflected light.
+function skinPaint(tone) {
+  const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const base = channels(DEFAULT_SKIN_TONE);
+  const chosen = channels(tone);
+  return (red, green, blue, opacity = 1) => {
+    const rgb = [red, green, blue].map((value, i) => {
+      const delta = value - base[i];
+      const shade = delta > 0
+        ? delta + (base[i] - chosen[i]) * .12
+        : delta * (.22 + .78 * chosen[i] / base[i]);
+      return Math.round(Math.max(0, Math.min(255, chosen[i] + shade)));
+    });
+    return `rgba(${rgb.join(',')},${opacity})`;
+  };
+}
+
+function drawNape(ctx, r, paint) {
   // The nape is seen from just above the shoulders.
   const shadow = ctx.createLinearGradient(0, 10, 0, 63);
-  shadow.addColorStop(0, 'rgba(138,80,65,.22)');
-  shadow.addColorStop(1, 'rgba(191,123,92,0)');
+  shadow.addColorStop(0, paint(138, 80, 65, .22));
+  shadow.addColorStop(1, paint(191, 123, 92, 0));
   ctx.fillStyle = shadow;
   ctx.fillRect(-r, 0, r * 2, 63);
   for (const side of [-1, 1]) {
@@ -274,17 +301,17 @@ function drawNape(ctx, r) {
     // The trapezius widens out from the base of the neck.
     const shoulder = r + 81;
     wash(ctx, `M ${r * .64} 12 Q ${r * .47} 57 25 68
-      C 43 89 ${shoulder - 33} 93 ${shoulder} 113 L ${shoulder} 78 L ${r} 12 Z`, 'rgba(176,105,87,.08)');
-    ink(ctx, `M ${r * .52} 18 C ${r * .55} 36 ${r * .41} 64 16 79`, 'rgba(159,100,83,.29)', .65);
-    ink(ctx, `M ${r * .72} 64 C ${r * .84} 82 ${r + 20} 86 ${shoulder - 24} 100`, 'rgba(255,249,231,.5)', 1.45);
+      C 43 89 ${shoulder - 33} 93 ${shoulder} 113 L ${shoulder} 78 L ${r} 12 Z`, paint(176, 105, 87, .08));
+    ink(ctx, `M ${r * .52} 18 C ${r * .55} 36 ${r * .41} 64 16 79`, paint(159, 100, 83, .29), .65);
+    ink(ctx, `M ${r * .72} 64 C ${r * .84} 82 ${r + 20} 86 ${shoulder - 24} 100`, paint(255, 249, 231, .5), 1.45);
     // A light wash along the top of each shoulder blade.
     wash(ctx, `M 29 129 C 46 119 96 110 ${shoulder} 123
-      C 98 119 56 138 35 176 Q 39 146 29 129`, 'rgba(175,115,95,.066)');
-    ink(ctx, 'M 27 128 Q 52 115 95 118 M 31 134 Q 37 150 33 171', 'rgba(161,107,89,.24)', .65);
+      C 98 119 56 138 35 176 Q 39 146 29 129`, paint(175, 115, 95, .066));
+    ink(ctx, 'M 27 128 Q 52 115 95 118 M 31 134 Q 37 150 33 171', paint(161, 107, 89, .24), .65);
     ctx.restore();
   }
-  ink(ctx, 'M -4 77 Q 0 81 4 77 M 0 92 C -3 112 3 136 0 162', 'rgba(161,107,89,.27)', .8);
-  ink(ctx, 'M -2 89 C -5 110 1 136 -3 153', 'rgba(255,247,227,.43)', 1.5);
+  ink(ctx, 'M -4 77 Q 0 81 4 77 M 0 92 C -3 112 3 136 0 162', paint(161, 107, 89, .27), .8);
+  ink(ctx, 'M -2 89 C -5 110 1 136 -3 153', paint(255, 247, 227, .43), 1.5);
 
   // A softly scalloped hairline with a few loose pencil strokes.
   const hair = `M ${-r} -5 H ${r} V 16 Q ${r * .80} 14 ${r * .68} 23
@@ -304,7 +331,7 @@ function drawNape(ctx, r) {
   }
 }
 
-function drawFigure(ctx, radius, back) {
+function drawFigure(ctx, radius, back, paint) {
   // The illustration is drafted in millimetres, in the same coordinates as
   // the necklace. Vary the neck width without stretching the shoulder anatomy.
   const r = radius;
@@ -322,57 +349,57 @@ function drawFigure(ctx, radius, back) {
     C ${r + 6} 77 ${r * 1.02} 66 ${r} 44
     C ${r * 0.89} 23 ${r * 0.91} -2 ${r * 0.96} -30 Z`;
   const skin = ctx.createLinearGradient(-r - 125, 80, r + 135, 180);
-  skin.addColorStop(0, '#eacaba');
-  skin.addColorStop(0.22, '#f0d5c5');
-  skin.addColorStop(0.47, '#f8e2d1');
-  skin.addColorStop(0.73, '#f5dccd');
-  skin.addColorStop(1, '#eccdbf');
+  skin.addColorStop(0, paint(234, 202, 186));
+  skin.addColorStop(0.22, paint(240, 213, 197));
+  skin.addColorStop(0.47, paint(248, 226, 209));
+  skin.addColorStop(0.73, paint(245, 220, 205));
+  skin.addColorStop(1, paint(236, 205, 191));
   wash(ctx, outline, skin);
   ctx.save();
   ctx.clip(new Path2D(outline));
   if (back) {
-    drawNape(ctx, r);
+    drawNape(ctx, r, paint);
     ctx.restore();
-    ink(ctx, outline, '#be9785', 0.78);
+    ink(ctx, outline, paint(190, 151, 133), 0.78);
     return;
   }
   const shadow = ctx.createLinearGradient(-r, 45, r * 0.85, 60);
-  shadow.addColorStop(0, 'rgba(181,115,91,.19)');
-  shadow.addColorStop(0.58, 'rgba(211,150,122,.095)');
-  shadow.addColorStop(1, 'rgba(244,211,185,0)');
+  shadow.addColorStop(0, paint(181, 115, 91, .19));
+  shadow.addColorStop(0.58, paint(211, 150, 122, .095));
+  shadow.addColorStop(1, paint(244, 211, 185, 0));
   wash(ctx, `M ${-r - 6} -8 L ${r * 0.95} -8 C ${r * 0.9} 19 ${r * 0.51} 39 ${r * 0.31} 47
     C ${r * 0.1} 54 ${-r * 0.21} 45 ${-r * 0.55} 34 C ${-r * 0.7} 55 -24 85 -10 107
     C -40 89 ${-r - 5} 70 ${-r - 6} 52 Z`, shadow);
   // Broad transparent watercolour washes below the collarbones.
   wash(ctx, `M ${-r - 85} 106 C ${-r - 54} 102 -45 111 -15 119
-    C -36 118 -68 113 -85 113 C -103 112 -117 114 ${-r - 85} 106 Z`, 'rgba(183,126,106,.08)');
-  wash(ctx, `M 11 119 C 38 113 75 106 ${r + 83} 106 C 104 108 71 114 45 118 C 34 120 20 121 11 119 Z`, 'rgba(179,123,100,.095)');
+    C -36 118 -68 113 -85 113 C -103 112 -117 114 ${-r - 85} 106 Z`, paint(183, 126, 106, .08));
+  wash(ctx, `M 11 119 C 38 113 75 106 ${r + 83} 106 C 104 108 71 114 45 118 C 34 120 20 121 11 119 Z`, paint(179, 123, 100, .095));
   ctx.restore();
-  ink(ctx, outline, '#be9785', 0.78);
+  ink(ctx, outline, paint(190, 151, 133), 0.78);
 
   // Two gently asymmetric neck tendons, broken pencil lines, and clavicles.
-  ink(ctx, `M ${-r * 0.82} 32 C ${-r * 0.77} 48 -25 83 -11 100`, 'rgba(161,116,96,.39)', 0.58);
-  ink(ctx, `M ${r * 0.81} 39 C ${r * 0.75} 58 27 81 18 94`, 'rgba(165,117,98,.32)', 0.53);
-  ink(ctx, 'M -9.8 103.2 Q -7.6 106.3 -7.1 108.8 M 15.1 97.9 Q 11.8 103.3 10.7 106.8', 'rgba(165,117,98,.27)', 0.55);
+  ink(ctx, `M ${-r * 0.82} 32 C ${-r * 0.77} 48 -25 83 -11 100`, paint(161, 116, 96, .39), 0.58);
+  ink(ctx, `M ${r * 0.81} 39 C ${r * 0.75} 58 27 81 18 94`, paint(165, 117, 98, .32), 0.53);
+  ink(ctx, 'M -9.8 103.2 Q -7.6 106.3 -7.1 108.8 M 15.1 97.9 Q 11.8 103.3 10.7 106.8', paint(165, 117, 98, .27), 0.55);
   ink(ctx, `M ${-r - 74} 105.9 C ${-r - 46} 102.6 -52 108.1 -32 113
-    C -23.7 114.6 -18.5 115.1 -14.5 117`, '#c7a08e', 0.8);
+    C -23.7 114.6 -18.5 115.1 -14.5 117`, paint(199, 160, 142), 0.8);
   ink(ctx, `M 13.5 117.3 C 29 113.3 42 111.3 58 109.4
-    C 73 107.3 ${r + 53} 104.8 ${r + 70} 106.2`, '#c7a08e', 0.77);
-  ink(ctx, 'M -9.5 118.8 C -6.6 118.3 -5.3 119.5 -3.9 121 M 4.1 120.7 Q 6.1 118.1 9.1 118.4', 'rgba(167,119,98,.37)', 0.65);
-  ink(ctx, 'M -91 108.7 Q -72 108.7 -56 112.1 M 51.9 114 Q 65.4 111.7 72.5 111.3', 'rgba(255,244,221,.59)', 1.4);
+    C 73 107.3 ${r + 53} 104.8 ${r + 70} 106.2`, paint(199, 160, 142), 0.77);
+  ink(ctx, 'M -9.5 118.8 C -6.6 118.3 -5.3 119.5 -3.9 121 M 4.1 120.7 Q 6.1 118.1 9.1 118.4', paint(167, 119, 98, .37), 0.65);
+  ink(ctx, 'M -91 108.7 Q -72 108.7 -56 112.1 M 51.9 114 Q 65.4 111.7 72.5 111.3', paint(255, 244, 221, .59), 1.4);
   const jaw = `M ${-r * 1.21} -37 C ${-r * 1.12} -11 ${-r * 0.87} 2 ${-r * 0.64} 12
     C ${-r * 0.42} 20 ${-r * 0.2} 27.5 -2.2 28.1 C ${r * 0.15} 29.1 ${r * 0.34} 23 ${r * 0.56} 15.1
     C ${r * 0.82} 6.6 ${r * 1.11} -9 ${r * 1.2} -37 Z`;
   const face = ctx.createLinearGradient(0, -14, 7, 32);
-  face.addColorStop(0, '#f5dbcb');
-  face.addColorStop(0.65, '#f6decf');
-  face.addColorStop(1, '#edd0be');
+  face.addColorStop(0, paint(245, 219, 203));
+  face.addColorStop(0.65, paint(246, 222, 207));
+  face.addColorStop(1, paint(237, 208, 190));
   wash(ctx, jaw, face);
-  ink(ctx, jaw, '#bd9683', 0.8);
-  ink(ctx, 'M -23.2 22.7 Q -14.7 28.7 -4.6 30.1', 'rgba(179,128,108,.24)', 0.48);
+  ink(ctx, jaw, paint(189, 150, 131), 0.8);
+  ink(ctx, 'M -23.2 22.7 Q -14.7 28.7 -4.6 30.1', paint(179, 128, 108, .24), 0.48);
 }
 
-export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_THREAD_COLOR, back = false) {
+export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_THREAD_COLOR, back = false, skinTone = DEFAULT_SKIN_TONE) {
   const { ctx, width, height } = surface(canvas);
   const pieces = resolvePieces(items);
   const radius = Math.max(1, neckCm * 10 / (2 * PI));
@@ -399,7 +426,7 @@ export function drawNeck(canvas, items, targetCm, neckCm, threadColor = DEFAULT_
   ctx.fillRect(0, 0, width, height);
   ctx.translate(width / 2, 0);
   ctx.scale(scale, scale);
-  drawFigure(ctx, radius, back);
+  drawFigure(ctx, radius, back, skinPaint(skinTone));
 
   ctx.translate(0, anchorY);
   const thread = new Path2D();

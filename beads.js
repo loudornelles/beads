@@ -40,12 +40,38 @@ export function strandSize(items) {
   return { mm: Math.round(mm * 1000) / 1000, estimated };
 }
 
+export function sharedLeafRing(item) {
+  return item?.modelId === EXTENDER.id && item.children?.length === 2
+    && item.children.every(child => child.modelId === 'tiny-leaf');
+}
+
+// As duas folhas se abrem a partir dos furos na mesma alça. A altura é
+// a da ponta mais baixa e cada folha mantém sua própria cor e medida.
+function leafLayout(item, ring) {
+  const angle = .68;
+  const eyeY = ring.height / 2 + 2.6;
+  let width = ring.width;
+  let height = eyeY;
+  const children = item.children.map((child, index) => {
+    const model = modelFor(child);
+    const side = index === 0 ? -1 : 1;
+    const offset = model.height * .39;
+    const x = side * (.64 + offset * Math.sin(angle));
+    const y = eyeY + offset * Math.cos(angle);
+    width = Math.max(width, 2 * Math.abs(x) + model.width);
+    height = Math.max(height, y + model.height / 2 * Math.cos(angle));
+    return { index, model, color: child.color || model.color, x, y, angle: -side * angle, overlap: 0 };
+  });
+  return { children, width, height, loopOnly: true, sideBySide: true };
+}
+
 // Vertical distances in mm from the centre of the ring. The pin has a
 // 3 mm loop above the beads and a 1 mm stop below them. A single upright
 // charm with its own eyelet hangs directly from the loop, without a pin.
 export function extenderLayout(item) {
   if (item?.modelId !== EXTENDER.id) return;
   const ring = modelFor(item);
+  if (sharedLeafRing(item)) return leafLayout(item, ring);
   let y = ring.height / 2 + 3;
   let width = Math.max(ring.width, 2.6);
   const children = [];
@@ -811,33 +837,6 @@ function gildedLeaf(ctx, color) {
   eyelet(ctx, -40, '#DAAF55');
 }
 
-function twinLeaves(ctx, color) {
-  const rim = mix(color, '#57491B', .51);
-  shape(ctx, 'M0 -41 L-1 -26 L9 -13 M-1 -26 L-11 -20', null, rim, 6);
-  shape(ctx, 'M0 -41 L-1 -26 L9 -13 M-1 -26 L-11 -20', null, '#FFF1B5', 2.8);
-  for (const side of [-1, 1]) {
-    ctx.save();
-    ctx.scale(side, 1);
-    if (side < 0) {
-      ctx.translate(-1, -9);
-      ctx.rotate(-.19);
-    }
-    const blade = 'M6 -19 Q18 -28 33 -13 Q44 -4 42 12 Q47 24 39 44 Q18 40 8 23 C-4 9 -4 -7 6 -19Z';
-    shape(ctx, blade, linear(ctx, 4, 22, 42, -4, [
-      [0, rim], [.2, mix(color, white, .36)], [.43, color],
-      [.52, mix(color, dark, .22)], [.74, mix(color, white, .59)], [1, color]
-    ]), rim, 1.8);
-    const veins = 'M6 -17 Q22 0 38 41 M17 -2 L18 -15 M23 9 L29 -9 M28 20 L38 6 M33 30 L41 21 M17 -2 L4 -4 M23 9 L5 6 M28 20 L13 18 M33 30 L23 29';
-    shape(ctx, veins, null, rim, 3.3);
-    ctx.translate(-.8, -1);
-    shape(ctx, veins, null, '#FFF9BCDF', 1.8);
-    glaze(ctx, 21, -9, 11, 5, .88, .39);
-    glaze(ctx, 16, 19, 5, 11, .66, -.6);
-    ctx.restore();
-  }
-  eyelet(ctx, -40, color);
-}
-
 function filigree(ctx, color) {
   const gold = metal(ctx,'#CCA757');
   ellipse(ctx,0,0,47,46,glass(ctx,color));
@@ -1369,7 +1368,7 @@ function conch(ctx, color) {
 }
 
 const painters = {
-  floralHeart, gildedRose, gildedLeaf, twinLeaves,
+  floralHeart, gildedRose, gildedLeaf,
   marbledHeart, cherries, glassClover, jewelFlower, redApple, mapleLeaf, mushroom,
   acrylicLeaf, miniLeaf, clearButterfly, cupFlower,
   shell, starfish, seahorse, mermaidTail, seaTurtle, conch,

@@ -106,19 +106,27 @@ const opalCharm = (modelId, size = {}) => ({
 });
 const berry = opalCharm('aurora-strawberry');
 const opalLeaf = opalCharm('iridescent-leaf');
+const laurenCrystal = opalCharm('prism-ball', { width: 4 });
 const laurenGap = [pair, pair, pair];
 const laurenSide = [
   opalLeaf,
   opalCharm('glitter-butterfly'),
   opalLeaf,
-  opalCharm('iridescent-drop')
+  opalCharm('iridescent-drop'),
+  laurenCrystal
 ].flatMap(pendant => [...laurenGap, pendant]);
 const laurenFront = [...laurenSide.slice().reverse(), berry, ...laurenSide];
-// O cristal vem logo após a gota esquerda. Só varia a corrente entre ele e o fecho.
-const laurenCrystal = opalCharm('prism-ball', { width: 4 });
+// As duas terminações medem 21 mm. Só a corrente entre elas e os cristais varia.
 const laurenStart = [metal('clasp'), { ...ring, width: 4 }, eye, pair];
-const laurenEnd = [{ ...ring, width: 4 }, ...Array(6).fill(pair), ring];
-const laurenFixed = strandSize([...laurenStart, laurenCrystal, ...laurenGap, ...laurenFront, ...laurenEnd]).mm;
+const laurenEnd = [pair, pair, pair, { ...ring, width: 6 }];
+const laurenFixed = strandSize([...laurenStart, ...laurenFront, ...laurenEnd]).mm;
+
+function laurenChain(target) {
+  const mm = (target * 10 - laurenFixed) / 2;
+  const chain = Array(Math.floor(mm / 5)).fill(pair);
+  if (mm % 5 >= 2.5) chain.push({ ...eye, width: 2.5 });
+  return chain;
+}
 
 const lauren = {
   id: 'lauren',
@@ -126,31 +134,36 @@ const lauren = {
   threadColor: silver,
   easeCm: 2.5,
   previous(neck) {
-    // Reconhece as duas posições antigas do cristal somente com a paleta intacta.
+    // Reconhece os rascunhos intactos das versões com um só cristal.
+    const target = neck + this.easeCm;
+    const chain = laurenChain(target);
+    const outer = laurenGap.length + 1;
+    const oldRight = [
+      ...laurenFront.slice(outer, -outer), ...chain.slice().reverse(),
+      { ...ring, width: 4 }, ...Array(6).fill(pair), ring
+    ];
+    const single = [...laurenStart, ...chain, laurenCrystal, ...laurenGap, ...oldRight];
+    const byClasp = [metal('clasp'), ...Array(5).fill(pair), { ...laurenCrystal, width: 4 }, ...chain, ...oldRight];
     const colors = {
       'aurora-strawberry': '#F2ABBD', 'iridescent-leaf': '#F1C9BD',
       'glitter-butterfly': '#DCDDE6', 'iridescent-drop': '#F6E3A3', 'prism-ball': '#E3DCD1'
     };
-    return [true, false].map(original => {
-      const { items, target } = this.fit(neck, original);
-      const previous = items.map(item => {
-        if (!item.children) return item;
-        const { finish, ...child } = item.children[0];
-        child.color = colors[child.modelId];
-        return { ...item, children: [child] };
-      });
-      return { items: previous, target, migrationKey: original ? 'lauren' : 'lauren.opal' };
-    });
+    function oldPalette(item) {
+      if (!item.children) return item;
+      const { finish, ...child } = item.children[0];
+      child.color = colors[child.modelId];
+      return { ...item, children: [child] };
+    }
+    return [
+      { items: byClasp.map(oldPalette), target, migrationKey: 'lauren' },
+      { items: single.map(oldPalette), target, migrationKey: 'lauren.opal' },
+      { items: single, target, migrationKey: 'lauren.crystals' }
+    ];
   },
-  fit(neck, original = false) {
+  fit(neck) {
     const target = neck + this.easeCm;
-    const mm = (target * 10 - laurenFixed) / 2;
-    const chain = Array(Math.floor(mm / 5)).fill(pair);
-    if (mm % 5 >= 2.5) chain.push({ ...eye, width: 2.5 });
-    const left = original
-      ? [metal('clasp'), ...Array(5).fill(pair), { ...laurenCrystal, width: 4 }, ...chain]
-      : [...laurenStart, ...chain, laurenCrystal, ...laurenGap];
-    const items = [...left, ...laurenFront, ...chain.slice().reverse(), ...laurenEnd];
+    const chain = laurenChain(target);
+    const items = [...laurenStart, ...chain, ...laurenFront, ...chain.slice().reverse(), ...laurenEnd];
     const center = items.indexOf(berry);
     return { items, target, center, preview: [center - 8, center + 9] };
   }
@@ -193,13 +206,15 @@ const sara = {
 const marciaPearl = { ...pearl, color: '#F6EEE4' };
 const marciaHeart = extender({ modelId: 'floral-heart', color: '#A8C5B2' });
 const marciaEye = { ...eye, width: 2.5 };
-const marciaLeaf = charm('tiny-leaf', '#CAD467', 3);
+function leafRing(count = 1) {
+  const children = Array.from({ length: count }, () => ({ modelId: 'tiny-leaf', color: '#CAD467' }));
+  return { modelId: 'extender', color: silver, width: 3, children };
+}
 const marciaSide = [
   ...[
     charm('gilded-leaf', '#EDDB93', 5),
     charm('gilded-rose', '#ADCBBA', 4),
-    charm('twin-leaves', '#CCD672', 3),
-    marciaLeaf, marciaLeaf, marciaLeaf
+    leafRing(2), leafRing(), leafRing(), leafRing()
   ].flatMap(pendant => [marciaEye, marciaPearl, marciaEye, pendant]),
   ...Array.from({ length: 11 }, () => [eye, marciaPearl, eye]).flat()
 ];

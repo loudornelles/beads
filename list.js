@@ -1,4 +1,4 @@
-import { extenderHeight, modelFor, renderSwatch, strandSize, widthLabel } from './beads.js';
+import { extenderHeight, modelFor, renderSwatch, strandSize, widthLabel, sharedLeafRing } from './beads.js';
 import { shopLink } from './shop.js';
 import { nameOf } from './catalog-en.js';
 import { formatNumber, t } from './i18n.js';
@@ -71,13 +71,18 @@ export function renderList(items, targetCm, onSelect) {
       return;
     }
     const stack = makeElement('ol', 'extender-stack');
-    stack.setAttribute('aria-label', t('Contas do ' + label + ', de cima para baixo', 'Beads on the ' + label + ', top to bottom'));
+    const shared = sharedLeafRing(item);
+    column.classList.toggle('shared-ring', shared);
+    stack.setAttribute('aria-label', shared
+      ? t('Folhinhas na mesma argola, da esquerda para a direita', 'Leaves on the same ring, left to right')
+      : t('Contas do ' + label + ', de cima para baixo', 'Beads on the ' + label + ', top to bottom'));
     item.children.forEach((child, i) => {
       const childLabel = t('conta ' + (i + 1) + ' do ', 'bead ' + (i + 1) + ' on the ') + label;
       appendPiece(stack, child, position + '.' + (i + 1), childLabel, () => onSelect(index, i));
     });
     const height = Math.round(extenderHeight(item) * 10) / 10;
-    const caption = makeElement('span', 'extender-caption', '≈ ' + formatNumber(height) + ' mm');
+    const prefix = shared ? t('Mesma argola · ', 'Same ring · ') : '';
+    const caption = makeElement('span', 'extender-caption', prefix + '≈ ' + formatNumber(height) + ' mm');
     caption.title = t('Altura aproximada a partir do fio', 'Approximate length from the strand');
     column.append(stack, caption);
   });
@@ -130,8 +135,8 @@ export function renderList(items, targetCm, onSelect) {
   materials.replaceChildren(rows);
   document.getElementById('list-shop-note').hidden = !hasShopLinks;
   document.getElementById('sequence-help').textContent = extenders
-    ? t('Siga o fio da esquerda para a direita. Monte cada extensor de cima para baixo. A altura indicada vai do fio até a ponta. Selecione uma peça para editá-la.',
-      'Follow the strand from left to right. Assemble each dangle from top to bottom. Its length is measured from the strand to the tip. Select a piece to edit it.')
+    ? t('Siga o fio da esquerda para a direita. Monte as peças empilhadas de cima para baixo. A altura indicada vai do fio até a ponta. Selecione uma peça para editá-la.',
+      'Follow the strand from left to right. Assemble stacked beads from top to bottom. Length is measured from the strand to the tip. Select a piece to edit it.')
     : t('Siga a sequência da esquerda para a direita. Selecione uma peça para editá-la.',
       'Follow the sequence from left to right. Select a piece to edit it.');
   document.getElementById('material-width').textContent = extenders ? t('Largura', 'Width') : t('Largura no fio', 'Width on strand');
