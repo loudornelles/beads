@@ -36,6 +36,7 @@ function errorText(error) {
     case 'invalid-username': return t('Use de 3 a 24 caracteres e comece com uma letra ou um número. Só são aceitos a–z, 0–9 e _.', 'Use 3–24 characters and start with a letter or number. Only a–z, 0–9 and _ are allowed.');
     case 'username-taken': return t('Esse nome de usuário já está em uso. Escolha outro.', 'That username is taken. Choose another one.');
     case 'username-changed': return t('Seu nome mudou em outro dispositivo. Reabra esta janela para conferir.', 'Your username changed on another device. Reopen this window to check it.');
+    case 'needs-edit': return t('Altere o nome ou a montagem antes de compartilhar de novo.', 'Change the name or design before sharing again.');
     case 'invalid-name': return t('Use um nome de até 50 caracteres, sem links, @ ou e-mails.', 'Use up to 50 characters, without links, @ or emails.');
     case 'invalid-design': return t('Monte um colar com peças do catálogo antes de salvar.', 'Add beads from the catalog before saving.');
     case 'design-too-large': return t('Use até 500 peças, com até 24 por extensor.', 'Use up to 500 pieces and 24 per dangle.');
@@ -69,6 +70,12 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
   const deviceLabel = () => t('Neste navegador', 'This browser');
   const accountLabel = () => t('Minha conta', 'My account');
   const loginLabel = () => t('Entrar', 'Sign in');
+
+  async function canModerate() {
+    // Se a consulta falhar, a conta e a galeria continuam disponíveis.
+    try { return !!user && await cloud.isAdmin(); }
+    catch { return false; }
+  }
 
   function updateAccount() {
     const label = user ? accountLabel() : loginLabel();
@@ -211,6 +218,12 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
     if (demo) addText(localNotice(), 'demo-note');
     if (user) {
       addText(user.email || user.displayName);
+      const accountInfo = body.lastElementChild;
+      canModerate().then(active => {
+        if (active && accountInfo.isConnected) {
+          accountInfo.append(' ', element('span', t('Administração', 'Admin'), 'soft-badge'));
+        }
+      });
       const username = usernameField();
       const confirm = submit(t('Salvar nome', 'Save username'), async () => {
         const edit = username.edit();
@@ -353,6 +366,25 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
       button(t('Substituir pelo colar da bancada', 'Replace with workbench necklace'), () => change(record, 'replace')),
       button(t('Excluir preset', 'Delete preset'), () => change(record, 'delete'), 'small-outline danger', 'trash'));
   }
+  function removeFromCommunity(record) {
+    const label = t('Remover da comunidade', 'Remove from community');
+    begin(label);
+    body.append(preview(record.design), element('strong', record.name));
+    if (record.username) addText('@' + record.username, 'design-author');
+    addText(t('O preset sairá da galeria e o link público deixará de funcionar.',
+      'The preset will leave the gallery and its public link will stop working.'));
+    addText(record.owner === user.uid
+      ? t('Seu colar continuará privado em Meus presets.', 'Your necklace will stay private in My presets.')
+      : t('O colar continuará na conta de quem o criou. Para compartilhar de novo, a pessoa precisará editar o nome ou a montagem.',
+        'The creator will keep the necklace in their account. They’ll need to edit the name or design before sharing again.'));
+    submit(label, async () => {
+      await cloud.removeFromCommunity(record);
+      close();
+      notify(t('Preset removido da comunidade.', 'Preset removed from the community.'));
+      if (location.hash.startsWith('#comunidade/')) location.hash = 'comunidade';
+      else if (page === 'community') populate();
+    }, true);
+  }
   async function copyLink(record) {
     const url = new URL(location.href);
     url.hash = 'comunidade/' + record.id;
@@ -369,7 +401,7 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
       field.select();
     }
   }
-  function card(record) {
+  function card(record, admin) {
     const { design, name, local, shared } = record;
     const count = design.items.reduce((n, item) => n + 1 + (item.children?.length || 0), 0);
     const node = element('article', '', 'design-card');
@@ -389,19 +421,29 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
         const copy = () => saveDialog(design, name);
         if (user) copy(); else account(copy);
       }));
+    } else if (record.moderated && !local) {
+      controls.append(button(t('Editar', 'Edit'), () => manage(record)));
     } else if (!local) {
       controls.append(button(shared ? t('Tornar privado', 'Make private') : t('Compartilhar', 'Share'),
         () => change(record, shared ? 'unpublish' : 'publish')));
     }
     if (shared) controls.append(button(t('Copiar link', 'Copy link'), () => copyLink(record), 'icon-action', 'chain'));
-    if (page === 'mine') controls.append(button(t('Gerenciar ', 'Manage ') + name, () => manage(record), 'icon-action', 'more'));
+    if (page === 'mine' && !record.moderated) controls.append(button(t('Gerenciar ', 'Manage ') + name, () => manage(record), 'icon-action', 'more'));
     node.append(preview(design), info);
     if (shared && record.username) {
       const author = element('p', t('por ', 'by '), 'design-author');
       author.append(element('strong', '@' + record.username));
       node.append(author);
     }
-    node.append(element('p', meta, 'design-meta'), controls);
+    node.append(element('p', meta, 'design-meta'));
+    if (!local && record.moderated) node.append(element('p',
+      t('A moderação retirou este preset da comunidade. Edite o nome ou a montagem para compartilhar de novo.',
+        'A moderator removed this preset from the community. Edit the name or design to share it again.'), 'moderation-note'));
+    node.append(controls);
+    if (page === 'community' && admin && shared) {
+      node.append(button(t('Remover da comunidade', 'Remove from community'),
+        () => removeFromCommunity(record), 'moderation-action', 'trash'));
+    }
     return node;
   }
 
@@ -423,11 +465,14 @@ export function setupLibrary({ current, apply, changeAccount, notify }) {
     const store = !community && (!user || localTab) ? device : cloud;
     message.textContent = t('Buscando presets…', 'Fetching presets…');
     try {
-      const result = await store.list(community, cursor, single);
+      const [result, admin] = await Promise.all([
+        store.list(community, cursor, single),
+        community && canModerate()
+      ]);
       if (generation !== token) return;
       cursor = result.next;
       message.replaceChildren();
-      for (const record of result.records) grid.append(card(record));
+      for (const record of result.records) grid.append(card(record, admin));
       $('library-more').hidden = !cursor;
       if (result.skipped) message.textContent = t('Alguns presets não são compatíveis com esta versão.', 'Some presets are incompatible with this version.');
       else if (!grid.children.length) {

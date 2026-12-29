@@ -110,11 +110,38 @@ export async function connectPresets(onChange) {
     }
   }
 
+  // Uma confirmação só vale para a versão que a pessoa viu no cartão.
+  async function currentPreset(tx, ref, record) {
+    const snapshot = await tx.get(ref);
+    const data = snapshot.data();
+    if (!data || !data.updatedAt.isEqual(record.updatedAt) || data.owner !== record.owner
+      || data.shared !== record.shared) throw new Error('stale');
+    return data;
+  }
+
   // As regras do Firestore verificam a autoria, os campos e a visibilidade
   // de cada gravação. O aplicativo recebe somente a configuração Web pública.
   const cloud = {
     login: () => sdk.signInWithPopup(auth, provider),
     logout: () => sdk.signOut(auth),
+    async isAdmin() {
+      const uid = owner();
+      const role = await sdk.getDoc(sdk.doc(db, 'admins', uid));
+      return uid === sessionUid && role.data()?.active === true;
+    },
+    async removeFromCommunity(record) {
+      const uid = owner();
+      if (!record.shared || !validId(record.id)) throw new Error('stale');
+      const ref = sdk.doc(collection, record.id);
+      await sdk.runTransaction(db, async tx => {
+        const current = await currentPreset(tx, ref, record);
+        if (owner() !== uid || !current.shared) throw new Error('stale');
+        // O Firestore verifica a permissão no momento da gravação.
+        const patch = { shared: false, updatedAt: sdk.serverTimestamp() };
+        if (current.owner !== uid) patch.moderated = true;
+        tx.update(ref, patch);
+      });
+    },
     async getUsername() {
       return readUsername(await sdk.getDoc(profile(owner())));
     },
@@ -148,17 +175,21 @@ export async function connectPresets(onChange) {
     async change(record, action, value, usernameEdit) {
       if (record.owner !== owner() || !validId(record.id)) throw new Error('signed-out');
       const ref = sdk.doc(collection, record.id);
-      // Releia antes de publicar. Uma edição em outro aparelho invalida
-      // a confirmação dada para a versão que estava na tela.
       await sdk.runTransaction(db, async tx => {
-        const current = await tx.get(ref);
-        if (!current.exists() || !current.data().updatedAt.isEqual(record.updatedAt)) throw new Error('stale');
+        const current = await currentPreset(tx, ref, record);
         if (action === 'publish' && usernameEdit) await updateUsername(tx, record.owner, usernameEdit);
         if (action === 'delete') return tx.delete(ref);
         const patch = { updatedAt: sdk.serverTimestamp(), shared: action === 'publish' };
         if (action === 'rename') patch.name = presetName(value);
         else if (action === 'replace') patch.design = JSON.stringify(presetDesign(value));
         else if (action !== 'publish' && action !== 'unpublish') throw new Error('invalid-action');
+        if (current.moderated) {
+          const { moderated, ...original } = current;
+          const edited = { ...original, ...patch };
+          if (edited.name === current.name && edited.design === current.design) throw new Error('needs-edit');
+          // Salva a revisão em privado sem a marca de moderação.
+          return tx.set(ref, edited);
+        }
         tx.update(ref, patch);
       });
     }

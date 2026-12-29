@@ -4,14 +4,14 @@ import { DEFAULT_SKIN_TONE } from './previews.js';
 
 const storageKey = 'bancada-de-beads.tom-de-pele';
 const tones = [
-  ['#fff0e5', 'Muito claro', 'Very light'],
-  [DEFAULT_SKIN_TONE, 'Claro', 'Light'],
-  ['#ebc3a3', 'Claro médio', 'Light medium'],
-  ['#d9a17a', 'Médio', 'Medium'],
-  ['#ba7954', 'Médio escuro', 'Medium deep'],
-  ['#93583e', 'Escuro', 'Deep'],
-  ['#683c2d', 'Muito escuro', 'Very deep'],
-  ['#43261f', 'Profundo', 'Deepest'],
+  ['#fff0e5', 'Coco', 'Coconut'],
+  [DEFAULT_SKIN_TONE, 'Creme', 'Cream'],
+  ['#ebc3a3', 'Mascavo', 'Brown sugar'],
+  ['#d9a17a', 'Mel', 'Honey'],
+  ['#ba7954', 'Amêndoa', 'Almond'],
+  ['#93583e', 'Chocolate', 'Chocolate'],
+  ['#683c2d', 'Café', 'Coffee'],
+  ['#43261f', 'Jabuticaba', 'Jabuticaba'],
 ];
 
 // The model's appearance is independent of the necklace and its undo history.

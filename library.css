@@ -152,6 +152,21 @@
 .design-actions { margin-top: auto; gap: 6px; }
 .design-actions .primary { min-height: 36px; padding: 8px 12px; font-size: 12px; }
 .design-actions .icon-action:last-child { margin-left: auto; }
+.moderation-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  margin-top: 10px;
+  border-top: 1px solid var(--edge);
+  color: #953942;
+  font-size: 12px;
+  font-weight: 600;
+}
+.moderation-action .icon { width: 15px; height: 15px; }
+.moderation-action:hover { background: var(--blush); border-radius: 7px; }
+.moderation-note { font-size: 13px; line-height: 1.45; color: #853740; margin-bottom: 12px; }
 #library-view, #preset-dialog { overflow-wrap: anywhere; }
 @media (max-width: 1060px) {
   #library-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
