@@ -189,8 +189,37 @@ const sara = {
   preview: [saraCenter - 10, saraCenter + 11]
 };
 
+// Márcia. As pérolas separam cada pingente, do coração até as folhinhas.
+const marciaPearl = { ...pearl, color: '#F6EEE4' };
+const marciaHeart = extender({ modelId: 'floral-heart', color: '#A8C5B2' });
+const marciaEye = { ...eye, width: 2.5 };
+const marciaLeaf = charm('tiny-leaf', '#CAD467', 3);
+const marciaSide = [
+  ...[
+    charm('gilded-leaf', '#EDDB93', 5),
+    charm('gilded-rose', '#ADCBBA', 4),
+    charm('twin-leaves', '#CCD672', 3),
+    marciaLeaf, marciaLeaf, marciaLeaf
+  ].flatMap(pendant => [marciaEye, marciaPearl, marciaEye, pendant]),
+  ...Array.from({ length: 11 }, () => [eye, marciaPearl, eye]).flat()
+];
+// As duas terminações medem 10 mm cada e mantêm o coração no centro.
+const marciaCenter = 1 + marciaSide.length;
+const marcia = {
+  id: 'marcia',
+  name: 'Márcia',
+  target: 42,
+  threadColor: silver,
+  items: [
+    metal('clasp'), ...marciaSide.slice().reverse(), marciaHeart,
+    ...marciaSide, pair, ring
+  ],
+  center: marciaCenter,
+  preview: [marciaCenter - 12, marciaCenter + 13]
+};
+
 // A ordem desta lista define a ordem no menu. O recorte da miniatura é opcional.
-export const PRESETS = [emily, louise, lauren, sara];
+export const PRESETS = [emily, louise, lauren, sara, marcia];
 
 // Referência para reconhecer rascunhos intactos do primeiro modelo, com cinco extensores.
 function originalEmily() {

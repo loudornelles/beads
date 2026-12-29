@@ -666,6 +666,178 @@ function fanLeaf(ctx, color, opal) {
   eyelet(ctx,-36,color);
 }
 
+// Coração da Márcia. A borda de vidro deixa o relevo dourado recuado na face.
+function floralHeart(ctx, color) {
+  const shade = '#684725';
+  const gold = linear(ctx, -33, -37, 26, 36, [
+    [0, '#92642E'], [.17, '#FFE997'], [.27, '#FFFACF'], [.34, '#C18B3D'],
+    [.51, '#FFDE82'], [.62, '#956126'], [.76, '#FFE383'], [.84, '#FFF6BA'], [1, '#A87932']
+  ]);
+  const outline = 'M0 -31 C-18 -53 -48 -44 -48 -15 C-48 7 -29 28 -4 46 Q0 49 4 46 C29 28 48 7 48 -15 C48 -44 18 -53 0 -31Z';
+  const body = shape(ctx, outline, linear(ctx, -44, -11, 42, 19, [
+    [0, mix(color, dark, .48)], [.1, mix(color, white, .48)], [.23, color],
+    [.36, mix(color, white, .65)], [.52, color], [.69, mix(color, '#FFEAAF', .45)],
+    [.82, mix(color, dark, .22)], [.92, mix(color, white, .33)], [1, mix(color, dark, .51)]
+  ]), mix(color, dark, .63), 1.4);
+  ctx.save();
+  ctx.clip(body);
+  shape(ctx, 'M-46 -3 Q-34 18 0 39 Q30 17 47 -8 L46 41 L0 52 L-46 29Z', '#1D303650');
+  shape(ctx, 'M-34 16 Q-19 32 1 45 Q15 35 23 27 L1 39Z', '#FFFADCA3');
+
+  const frame = new Path2D('M0 37 C-21 23 -41 3 -41 -15 C-41 -39 -17 -45 0 -26 C17 -45 41 -39 41 -15 C41 3 21 23 0 37Z');
+  ctx.save();
+  ctx.clip(frame);
+  shape(ctx, frame, radial(ctx, -14, -19, 4, 0, 0, 47, [
+    [0, mix(color, white, .6)], [.48, color], [.84, mix(color, dark, .17)], [1, mix(color, dark, .43)]
+  ]));
+  const ribs = new Path2D();
+  for (let y = -16; y <= 64; y += 5.4) {
+    ribs.moveTo(-42, y - 30);
+    ribs.lineTo(0, y);
+    ribs.lineTo(42, y - 30);
+  }
+  shape(ctx, ribs, null, '#543716A8', 2.2);
+  ctx.translate(0, -.8);
+  shape(ctx, ribs, null, gold, 1.25);
+  ctx.restore();
+
+  // Pequenas esferas de ouro acompanham os dois lóbulos até a ponta.
+  shape(ctx, frame, null, shade, 2.2);
+  shape(ctx, frame, null, gold, 1.25);
+  ctx.save();
+  ctx.setLineDash([.1, 5.8]);
+  shape(ctx, frame, null, '#4C341F', 5.3);
+  ctx.translate(-.25, -.4);
+  shape(ctx, frame, null, gold, 4.4);
+  ctx.translate(-.55, -.75);
+  shape(ctx, frame, null, '#FFFFDA', 1.65);
+  ctx.restore();
+
+  ctx.translate(0, -12);
+  const petal = 'M0 2 C-10 5 -16 21 -3 23 Q1 25 6 22 C16 17 9 6 0 2Z';
+  for (let i = 0; i < 5; i++) {
+    ctx.save();
+    ctx.rotate(i * Math.PI * 2 / 5);
+    const rim = linear(ctx, -11, 6, 10, 22, [
+      [0, '#BA8636'], [.3, '#FFE38F'], [.45, '#FFFAC8'], [.6, '#AD7335'], [1, '#FFDD87']
+    ]);
+    shape(ctx, petal, linear(ctx, -8, 8, 10, 20, [
+      [0, mix(color, dark, .48)], [.32, color], [.55, mix(color, white, .64)],
+      [.8, color], [1, mix(color, dark, .48)]
+    ]), '#503517BD', 3.9);
+    shape(ctx, petal, null, rim, 2.35);
+    shape(ctx, 'M-5 15 L-1 6 L0 18 L2 6 L5 15', null, '#8A612E', 1.7);
+    shape(ctx, 'M-5 14 L-1 5 L0 17 L2 5 L5 14', null, rim, 1.25);
+    shape(ctx, 'M-7 18 Q-5 22 1 21', null, '#FFFFE0CA', 1.3);
+    ctx.restore();
+  }
+  ellipse(ctx, 0, 0, 8.2, 7.8, shade);
+  ellipse(ctx, 0, -.4, 7.4, 6.9, metal(ctx, '#E6AD49'));
+  ellipse(ctx, 0, -.4, 5.4, 5, mix(color, dark, .52));
+  ellipse(ctx, 0, 0, 4.9, 4.5, radial(ctx, -2, -2, 0, 0, 0, 6, [
+    [0, white], [.4, mix(color, white, .29)], [.7, color], [1, mix(color, dark, .46)]
+  ]));
+  ctx.restore();
+  shape(ctx, 'M-45 -15 Q-44 -36 -27 -40 M10 39 Q27 26 32 18', null, '#FFFDEFAD', 1.7);
+  glaze(ctx, -32, -29, 13, 6, .76, -.8);
+  glaze(ctx, 32, 9, 5, 11, .49, .65);
+
+  const loop = new Path2D();
+  loop.ellipse(0, -40, 4, 7.2, .15, 0, Math.PI * 2);
+  shape(ctx, loop, null, shade, 3.8);
+  shape(ctx, loop, null, linear(ctx, -4, -40, 4, -39, [
+    [0, '#D0A55A'], [.31, '#FFFACF'], [.74, '#987142'], [1, '#FFDB77']
+  ]), 2.4);
+}
+
+// A rosa tem pétalas enroladas sobre o vidro e filetes metálicos nas dobras.
+function gildedRose(ctx, color) {
+  const gold = metal(ctx, '#DAAF55');
+  const edge = mix(color, '#47351D', .55);
+  const rose = 'M-42 18 C-50 9 -47 -5 -43 -10 Q-43 -32 -21 -36 Q-9 -46 7 -40 Q28 -43 35 -26 C48 -18 48 1 44 10 Q44 32 24 36 Q8 51 -11 44 Q-34 44 -42 18Z';
+  const face = shape(ctx, rose, enamel(ctx, color), edge, 2);
+  ctx.save();
+  ctx.clip(face);
+  shape(ctx, face, null, '#FFFCE789', 6);
+  const petals = [
+    ['M-36 22 C-47 9 -39 -14 -28 -17 Q-35 6 -19 23 Q-8 37 18 34 Q-21 53 -36 22Z', -35, 17],
+    ['M-42 -10 C-39 -35 -18 -42 -2 -33 C-24 -25 -24 -10 -29 3 Q-37 1 -42 -10Z', -31, -23],
+    ['M-19 -31 C-2 -44 26 -42 33 -19 Q24 -6 18 -16 Q9 -32 -19 -31Z', 9, -34],
+    ['M34 -22 Q52 9 32 26 Q19 39 1 29 C28 21 29 3 34 -22Z', 36, 9],
+    ['M-25 4 C-28 -22 -7 -34 16 -22 Q-5 -17 -2 -2 Q-12 1 -25 4Z', -16, -13],
+    ['M-28 -4 Q-16 4 -2 5 Q13 23 28 9 C21 34 -19 37 -28 -4Z', -8, 19],
+    ['M-1 -11 Q14 -34 30 -12 C35 7 22 16 11 15 Q22 -8 -1 -11Z', 23, -8],
+    ['M-11 3 Q-3 -23 14 -10 Q25 6 9 11 Q-4 5 0 -4 Q3 -9 8 -5 Q9 0 4 0', 6, -6]
+  ];
+  for (const [path, x, y] of petals) {
+    const petal = shape(ctx, path, radial(ctx, x, y, 1, x, y, 24, [
+      [0, mix(color, white, .57)], [.39, color], [.86, mix(color, dark, .32)], [1, edge]
+    ]), '#544122AD', 4.4);
+    shape(ctx, petal, null, gold, 2.35);
+  }
+  shape(ctx, 'M-38 -16 Q-34 -29 -20 -31 M-21 9 Q-17 21 -6 23 M23 21 Q35 16 38 3', null, '#FFFEEAC9', 2);
+  glaze(ctx, -21, -16, 18, 7, .65, -.82);
+  glaze(ctx, 27, 19, 10, 4, .74, -.65);
+  ctx.restore();
+  eyelet(ctx, -40, '#CCAC66');
+}
+
+// Folha em leque. Os recortes e os reflexos acompanham cada nervura.
+function gildedLeaf(ctx, color) {
+  const rim = mix(color, '#68461B', .55);
+  const gold = metal(ctx, '#D7A135');
+  const blade = 'M0 -41 Q9 -34 20 -39 C29 -42 33 -34 31 -26 Q46 -24 43 -10 C51 -3 47 11 37 13 Q37 30 23 29 Q19 46 8 42 Q0 54 -8 42 Q-21 45 -23 29 Q-38 30 -37 13 C-49 10 -50 -3 -43 -10 Q-47 -23 -31 -26 C-33 -36 -25 -43 -19 -39 Q-7 -34 0 -41Z';
+  const face = shape(ctx, blade, radial(ctx, -19, -15, 1, 0, 0, 52, [
+    [0, mix(color, white, .75)], [.42, color], [.65, mix(color, '#B28745', .32)],
+    [.84, mix(color, white, .47)], [1, rim]
+  ]), rim, 2);
+  ctx.save();
+  ctx.clip(face);
+  shape(ctx, face, null, gold, 4);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    shape(ctx, 'M3 -30 L29 -25 L40 -16 L25 -14Z M1 -28 L34 8 L39 -5Z M3 -14 L21 21 L18 34Z M2 5 L10 39 L3 43Z', '#FFFEED94');
+    shape(ctx, 'M1 -27 L33 -16 L19 -23Z M3 -15 L33 11 L23 6Z M0 4 L10 22 L6 36Z', '#6B411348');
+    const veins = 'M0 -32 Q14 -26 38 -17 M0 -27 Q19 -7 39 4 M0 -19 Q13 1 25 21 M0 0 Q9 14 13 33 M0 -33 V40';
+    shape(ctx, veins, null, '#76501FAD', 4.2);
+    shape(ctx, veins, null, gold, 2.7);
+    shape(ctx, 'M4 -23 Q18 -6 37 4 M4 -10 L20 14 M2 4 L2 32', null, '#FFF8DAEB', 1.15);
+    ctx.restore();
+  }
+  glaze(ctx, -26, -7, 17, 9, .84, -.62);
+  glaze(ctx, 30, 10, 7, 12, .65, .56);
+  ctx.restore();
+  eyelet(ctx, -40, '#DAAF55');
+}
+
+function twinLeaves(ctx, color) {
+  const rim = mix(color, '#57491B', .51);
+  shape(ctx, 'M0 -41 L-1 -26 L9 -13 M-1 -26 L-11 -20', null, rim, 6);
+  shape(ctx, 'M0 -41 L-1 -26 L9 -13 M-1 -26 L-11 -20', null, '#FFF1B5', 2.8);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    if (side < 0) {
+      ctx.translate(-1, -9);
+      ctx.rotate(-.19);
+    }
+    const blade = 'M6 -19 Q18 -28 33 -13 Q44 -4 42 12 Q47 24 39 44 Q18 40 8 23 C-4 9 -4 -7 6 -19Z';
+    shape(ctx, blade, linear(ctx, 4, 22, 42, -4, [
+      [0, rim], [.2, mix(color, white, .36)], [.43, color],
+      [.52, mix(color, dark, .22)], [.74, mix(color, white, .59)], [1, color]
+    ]), rim, 1.8);
+    const veins = 'M6 -17 Q22 0 38 41 M17 -2 L18 -15 M23 9 L29 -9 M28 20 L38 6 M33 30 L41 21 M17 -2 L4 -4 M23 9 L5 6 M28 20 L13 18 M33 30 L23 29';
+    shape(ctx, veins, null, rim, 3.3);
+    ctx.translate(-.8, -1);
+    shape(ctx, veins, null, '#FFF9BCDF', 1.8);
+    glaze(ctx, 21, -9, 11, 5, .88, .39);
+    glaze(ctx, 16, 19, 5, 11, .66, -.6);
+    ctx.restore();
+  }
+  eyelet(ctx, -40, color);
+}
+
 function filigree(ctx, color) {
   const gold = metal(ctx,'#CCA757');
   ellipse(ctx,0,0,47,46,glass(ctx,color));
@@ -1197,6 +1369,7 @@ function conch(ctx, color) {
 }
 
 const painters = {
+  floralHeart, gildedRose, gildedLeaf, twinLeaves,
   marbledHeart, cherries, glassClover, jewelFlower, redApple, mapleLeaf, mushroom,
   acrylicLeaf, miniLeaf, clearButterfly, cupFlower,
   shell, starfish, seahorse, mermaidTail, seaTurtle, conch,

@@ -299,21 +299,23 @@ h2{font-size:clamp(25px,2.05vw,33px);letter-spacing:-.95px;line-height:1.1}
 #quick-remove { color:var(--accent); border-color:var(--pink-edge); background:var(--blush); }
 #quick-remove:hover:not(:disabled) { background:#f4dfe4; border-color:#c995a0; }
 .thread-summary { margin-top:8px; }
-@container (max-width:760px) {
+@container (max-width:830px) {
   .wire-tools { flex-direction:column; align-items:stretch; }
   .thread-controls { justify-content:space-between; }
   .piece-tools { gap:6px; }
   #wire-selection { margin-right:auto; }
   .piece-tools button { min-height:38px; }
 }
-@container (max-width:460px) {
+@container (max-width:560px) {
   .piece-tools { flex-wrap:wrap; }
   #wire-selection { width:100%; }
   #wire-selection:empty { display:none; }
   .piece-tools button { flex:1; padding-inline:4px; }
 }
-@container (max-width:318px) {
-  .piece-tools button .icon { display:none; }
+@container (max-width:432px) {
+  .piece-tools { gap:4px; }
+  .piece-tools button { flex-direction:column; gap:4px; min-height:48px; font-size:11px; padding:6px 2px; }
+  .piece-tools button .icon { width:16px; height:16px; }
 }
 @container (max-width:380px) {
   .thread-controls { gap:4px; }
@@ -328,12 +330,14 @@ h2{font-size:clamp(25px,2.05vw,33px);letter-spacing:-.95px;line-height:1.1}
 }
 @container (max-width:310px) {
   .thread-picker .icon { display:none; }
-  .piece-tools button { padding:6px 7px; }
+  .piece-tools { gap:3px; }
+  .piece-tools button { font-size:10px; padding-inline:1px; }
   .thread-picker { gap:5px; }
   .thread-presets button { min-width:42px; padding-inline:2px; }
 }
 @container (max-width:250px) {
   .thread-picker { flex-direction:column; gap:2px; font-size:11px; }
+  .piece-tools button { flex-basis:30%; }
 }
 .ruler{position:absolute;bottom:0;left:0;right:0;height:20px;overflow:hidden;border-top:1px solid #ceb9a1;background:#f8efdfbf;font:8px/1 "Courier New",monospace;color:#8b7766}
 .ruler b,.ruler i{position:absolute;top:0;width:1px;height:4px;background:#baa48d}
@@ -438,7 +442,11 @@ td .shop-link { width:fit-content; padding:4px 8px; margin-top:4px; border:0; bo
 .selected-art canvas{width:48px;height:48px}
 .editing-model h3{font:600 15px/1.4 var(--sans)}
 .editing-model p{margin-top:1px;font-size:11px;color:var(--muted)}
-.editing-model .small-outline{margin-left:auto}
+.piece-actions { display:grid; gap:5px; margin-left:auto; flex:none; }
+.piece-actions button { min-height:32px; touch-action:manipulation; }
+@container (min-width:415px) {
+  .piece-actions { grid-auto-flow:column; }
+}
 .color-heading{display:flex;align-items:center;justify-content:space-between}
 #color-code{font-family:"Courier New",monospace;color:#8b7871;font-weight:400;font-size:10px}
 .palette{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0 15px;padding:2px}

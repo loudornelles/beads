@@ -361,6 +361,23 @@ export const CATALOG = [
     width: 14, height: 19, color: '#A3D4B9', anchor: 0.12 },
   { ...oceanKit, id: 'conch', name: 'Búzio',
     width: 11, height: 18, color: '#DCBCD7', anchor: 0.18 },
+  // Pingentes da Márcia. Medidas estimadas pela foto, ajustáveis no editor.
+  {
+    id: 'floral-heart', name: 'Coração floral', shape: 'floralHeart', family: 'Pingentes',
+    width: 19, height: 19, color: '#A8C5B2', estimated: true, anchor: .1, eyelet: true,
+  },
+  {
+    id: 'gilded-leaf', name: 'Folha com dourado', shape: 'gildedLeaf', family: 'Pingentes',
+    width: 13, height: 11, color: '#EDDB93', estimated: true, anchor: .1, eyelet: true,
+  },
+  {
+    id: 'gilded-rose', name: 'Rosa com dourado', shape: 'gildedRose', family: 'Pingentes',
+    width: 10, height: 10, color: '#ADCBBA', estimated: true, anchor: .1, eyelet: true,
+  },
+  {
+    id: 'twin-leaves', name: 'Folhinhas duplas', shape: 'twinLeaves', family: 'Pingentes',
+    width: 10, height: 8, color: '#CCD672', estimated: true, anchor: .1, eyelet: true,
+  },
 ];
 
 // As ferragens são materiais de montagem. Não ocupam posições na sequência.

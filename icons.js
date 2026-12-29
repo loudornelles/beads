@@ -17,6 +17,7 @@ const paths = {
   expand:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>',
   swap:'<path d="M4 8h15l-4-4m5 12H5l4 4"/>',
+  duplicate:'<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1m6.5-.5h6m-3-3v6"/>',
   flip:'<path d="M3 12a9 9 0 0 1 17.6-2.7M21 4v6h-6M21 12a9 9 0 0 1-17.6 2.7M3 20v-6h6"/>',
   left:'<path d="M20 12H4m6-6-6 6 6 6"/>',right:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
   trash:'<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/>',

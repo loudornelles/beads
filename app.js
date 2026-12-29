@@ -256,6 +256,21 @@ function selectedPiece() {
   const main = state.items[state.selected];
   return state.selectedChild < 0 ? main : main.children[state.selectedChild];
 }
+function duplicateSelected() {
+  const item = selectedPiece();
+  if (!item) return;
+  const vertical = state.selectedChild >= 0;
+  const next = (vertical ? state.selectedChild : state.selected) + 1;
+  mutate(() => {
+    const sequence = vertical ? state.items[state.selected].children : state.items;
+    sequence.splice(next, 0, structuredClone(item));
+    if (vertical) setSelection(state.selected, next);
+    else setSelection(next, -1, state.onExtender);
+  });
+  notify(item.children ? t('Extensor duplicado.', 'Dangle duplicated.')
+    : vertical ? t('Conta duplicada logo abaixo.', 'Bead duplicated directly below.')
+    : t('Conta duplicada à direita.', 'Bead duplicated to the right.'));
+}
 function setSelection(index, child = -1, editExtender = true) {
   state.selected = index;
   state.selectedChild = child;
@@ -526,7 +541,7 @@ function updateExtender() {
     track.scrollLeft = active.offsetLeft - track.clientWidth / 2;
   }
 }
-function updateEditor() {
+function updateEditor({ syncWidth = true } = {}) {
   updateExtender();
   const item = selectedPiece();
   const vertical = state.selectedChild >= 0;
@@ -539,6 +554,13 @@ function updateEditor() {
   $('selected-no').hidden = !item;
   $('quick-remove').disabled = !item;
   $('quick-edit').disabled = !item;
+  for (const button of [$('quick-duplicate'), $('duplicate')]) {
+    button.disabled = !item;
+    button.title = ring ? t('Duplicar o extensor com todas as contas', 'Duplicate the dangle and its beads')
+      : vertical ? t('Duplicar a conta logo abaixo', 'Duplicate the bead directly below')
+      : t('Duplicar a conta à direita', 'Duplicate the bead to the right');
+    button.setAttribute('aria-label', button.title);
+  }
   $('flip').hidden = ring;
   for (const button of [$('quick-flip'), $('flip')]) {
     button.disabled = !item || ring;
@@ -572,7 +594,7 @@ function updateEditor() {
       'Only the ring takes up space on the strand. Length is measured from the center of the ring to the bottom of the dangle.')
     : packOf(model) || '';
   $('piece-size').hidden = !byId.get(item.modelId).estimated;
-  $('piece-width').value = model.width;
+  if (syncWidth) $('piece-width').value = model.width;
   $('color-code').textContent = item.color;
   renderSwatch($('selected-art'), model, item.color);
   for (const chip of $('palette').querySelectorAll('button')) chip.setAttribute('aria-pressed', String(chip.dataset.color === item.color));
@@ -817,6 +839,7 @@ $('new-wire').onclick = () => {
   notify(t('Fio vazio. Desfazer recupera a montagem anterior.', 'Strand cleared. Undo to restore your previous design.'));
 };
 $('undo').onclick = undo;
+$('quick-duplicate').onclick = $('duplicate').onclick = duplicateSelected;
 $('quick-flip').onclick = $('flip').onclick = () => {
   const item = selectedPiece();
   if (!item || item.children) return;
@@ -899,7 +922,12 @@ window.addEventListener('hashchange', showView);
 let resized;
 new ResizeObserver(() => {
   cancelAnimationFrame(resized);
-  resized = requestAnimationFrame(() => { if (!$('bench-view').hidden) { drawPreviews(); updateEditor(); } });
+  resized = requestAnimationFrame(() => {
+    if ($('bench-view').hidden) return;
+    drawPreviews();
+    // Redimensionar a prévia não deve apagar uma medida que está sendo digitada.
+    updateEditor({ syncWidth: false });
+  });
 }).observe($('wire-scroll'));
 updateOriginalPreset();
 save();
